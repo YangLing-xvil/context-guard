@@ -75,6 +75,16 @@ class GuardTests(unittest.TestCase):
         self.assertEqual(json.loads(self.hooks.read_text(encoding="utf-8")), prior)
         self.assertFalse(self.cli("remove")["changed"])
 
+    def test_bom_config_and_crlf_round_trip(self):
+        original = "# 规则\r\n保留原文\r\n".encode("utf-8")
+        self.agents.write_bytes(original)
+        self.hooks.write_bytes(b'\xef\xbb\xbf{"hooks":{}}')
+        self.cli("install")
+        self.assertFalse(self.cli("install")["changed"])
+        self.assertTrue(self.cli("doctor")["instructions_match"])
+        self.cli("remove")
+        self.assertEqual(self.agents.read_bytes(), original)
+
     def test_invalid_config_no_partial_install(self):
         self.hooks.write_text("{invalid")
         self.cli("install", fail=True)

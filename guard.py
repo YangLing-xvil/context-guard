@@ -312,7 +312,7 @@ def export_summary(folder, filename):
     if not filename:
         return obj
     path = Path(filename)
-    if path.suffix.lower() != ".json" or linked(path):
+    if path.suffix.lower() != ".json" or linked(path) or (WINDOWS and ":" in path.name):
         raise ValueError("请选择新的 .json 文件")
     fd = os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
     with os.fdopen(fd, "wb") as stream:
@@ -343,7 +343,7 @@ def run(mode, event, options=None):
     if mode == "import":
         folder, temporary = directory(sid, True)
         with session_lock(folder):
-            if any((folder / n).exists() for n in ("latest.json", "before-compact.json")):
+            if any(regular(folder / n).exists() for n in ("latest.json", "before-compact.json")):
                 raise ValueError("目标会话已有记录，请在空会话导入或手动合并")
             path = folder / "latest.json"
             now = datetime.now(timezone.utc).astimezone().isoformat(timespec="seconds")
@@ -377,7 +377,7 @@ def run(mode, event, options=None):
 
     summary = None
     if mode == "save":
-        raw = sys.stdin.read(8193)
+        raw = sys.stdin.read(8193).removeprefix("\ufeff")
         if len(raw) > 8192:
             raise ValueError("摘要输入过长")
         summary = clean(json.loads(raw))
@@ -507,7 +507,7 @@ def handlers(conf, name):
 
 
 def update_hooks(raw, remove):
-    conf = json.loads(raw) if raw is not None else {}
+    conf = json.loads(raw.removeprefix("\ufeff")) if raw is not None else {}
     if not isinstance(conf, dict) or not isinstance(conf.setdefault("hooks", {}), dict):
         raise ValueError("hooks.json 格式错误")
     entry = {"type": "command", "command": command() + " hook", "timeout": 5}
@@ -592,7 +592,7 @@ def doctor():
     levels = thresholds()
     agents = contents(instruction_file()) or ""
     raw = contents(HOOKS)
-    conf = json.loads(raw) if raw is not None else {}
+    conf = json.loads(raw.removeprefix("\ufeff")) if raw is not None else {}
     counts = {name: sum(owned(h) for g in handlers(conf, name) for h in g["hooks"])
               for name in EVENTS}
     return {
