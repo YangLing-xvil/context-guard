@@ -14,3 +14,5 @@ thresholds.json
 *.jsonl
 *.log
 *.zip
+guard-transfer*.json
+transfer.json

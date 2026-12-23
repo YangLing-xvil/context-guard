@@ -1,16 +1,26 @@
 # Context Guard
 
-**给长时间使用 Codex 的人，提前提醒上下文用量，留下能继续工作的精简摘要。**
+**电脑上检查上下文用量，手机上接着做。换设备只带走已经核对的进度。**
 
-[快速体验](#快速体验) · [安装与验证](#安装与验证) · [常用操作](#常用操作) · [详细手册](docs/guide.md) · [隐私与排错](docs/guide.md#隐私边界)
+[多端安装与交接](docs/devices.md) · [快速体验](#快速体验) · [安装与验证](#安装与验证) · [常用操作](#常用操作) · [详细手册](docs/guide.md) · [隐私与排错](docs/guide.md#隐私边界)
 
 当一次任务经历多轮改动，你往往只需要知道最后定了什么、哪一步已经验证、还有什么没做。Context Guard 让助手先整理这些事实，再由本机程序校验、写入和回读。程序不需要 API 密钥，也不调用远程模型。
 
-**v1.1.0** · macOS 实测 · Python 3.9+ · 仅用标准库 · 项目与 OpenAI 无隶属关系
+**v1.2.0** · Windows / macOS / Linux · 网页 / iPhone / iPad / 安卓 · 独立项目
+
+## 按设备选择
+
+| 当前环境 | 怎么开始 | 备份方式 |
+| --- | --- | --- |
+| Windows 原生 Codex | [PowerShell 安装](docs/devices.md#windows-原生安装)，Python 3.13+ | 本机事件、精简快照、手动导入与导出 |
+| macOS、Linux、WSL | [终端安装](docs/devices.md#macos-和-linux-安装)，Python 3.9+ | 本机事件、精简快照、手动导入与导出 |
+| 网页、iPhone、iPad、安卓 | [复制对话指令](docs/devices.md#网页与手机)，无需 Python | 按关键进度生成可复制的精简摘要 |
+
+换设备时可以直接说 **“我要换设备，请生成一份交接 JSON”**，确认内容后粘贴到另一端。接收端先核对，再继续。不会自动上传，也不会在设备之间自动同步本机文件。客户端没有真实用量读数时按进度整理，不估算百分比。
 
 ## 快速体验
 
-在解压后的项目目录执行下面两行。演示不会安装程序、修改 Codex 配置或读取你的会话。
+在解压后的项目目录执行下面两行。Windows 用户把下文的 `python3` 换成 `py -3.13` 或实际安装的更新版本。演示不会安装程序、修改 Codex 配置或读取你的会话。
 
 ```bash
 python3 --version
@@ -33,13 +43,13 @@ python3 -I guard.py demo
 | 使用方式 | 能做什么 | 需要什么 |
 | --- | --- | --- |
 | [仅使用技能](SKILL.md) | 在关键进度整理摘要，按可用信号提醒 | 支持技能的助手，或手动采用其中的整理规则 |
-| 本机 Codex 程序 | 检查用量、提醒去重、校验摘要、压缩前快照和重置提醒 | Python 3.9+，能读取本机会话记录、支持 Hooks 的 Codex 客户端 |
+| 本机 Codex 程序 | 检查用量、提醒去重、校验摘要、压缩前快照和重置提醒 | 符合上表版本要求的 Python，能读取本机会话记录、支持 Hooks 的 Codex 客户端 |
 
 本机安装会添加一段用户级默认指令和四项事件配置。它不会修改 ChatGPT 账号、手机或网页端设置。仅安装技能也不会为客户端增加 token 读数、磁盘权限或后台服务。
 
 ## 安装与验证
 
-1. 在已初始化 Codex 的 Mac 上，进入本项目目录。先阅读 [guard.py](guard.py)，确认你接受它写入的文件和事件。
+1. 在已初始化本机 Codex 的电脑上，进入本项目目录。先阅读 [guard.py](guard.py)，确认你接受它写入的文件和事件。
 2. 使用你日常运行 Codex 的普通用户安装。不要使用 `sudo`。
 
 ```bash
@@ -61,7 +71,7 @@ python3 -I guard.py doctor
 
 ## 常用操作
 
-以下命令在项目目录执行。安装后也可将 `guard.py` 替换成 `"${CODEX_HOME:-$HOME/.codex}/context-guard/guard.py"`。
+以下命令在项目目录执行。Windows 可在项目目录中用 `py -3.13 -I .\guard.py` 加子命令。macOS 和 Linux 安装后也可将 `guard.py` 替换成 `"${CODEX_HOME:-$HOME/.codex}/context-guard/guard.py"`。
 
 | 命令 | 用途 | 是否需要会话标识 |
 | --- | --- | --- |
@@ -73,6 +83,9 @@ python3 -I guard.py doctor
 | `python3 -I guard.py thresholds 70 85` | 恢复默认档位 | 否 |
 | `python3 -I guard.py save` | 通过标准输入保存已筛选的 JSON | 是 |
 | `python3 -I guard.py read` | 读取本会话最新摘要，必要时尝试压缩前快照 | 是 |
+| `python3 -I guard.py export` | 输出只含格式标记与精简摘要的 JSON，可用 `--out` 新建文件 | 是 |
+| `python3 -I guard.py import --file transfer.json` | 只预览指定文件，不写入 | 否 |
+| `python3 -I guard.py import --file transfer.json --apply` | 核对后导入当前空会话，已有记录则拒绝覆盖 | 是 |
 | `python3 -I guard.py remove` | 撤下默认指令和事件，保留程序、配置备份及摘要 | 否 |
 
 ## 一份合格的摘要
@@ -96,13 +109,15 @@ python3 -I guard.py doctor
 - `percent: null` 表示没有可信读数。此时通过助手按关键进度保存，不推测百分比。
 - 记录默认存放在本机用户目录，按会话隔离。`temporary: true` 表示保存在临时位置，可能被系统清理。
 - 普通短问答不需要保存摘要。隐私过滤只能降低误写概率，保存前仍需人工或助手先做筛选。
-- 本机程序依赖 POSIX 文件锁。已在 macOS 验证，未测试 Linux，暂不支持原生 Windows。
+- Windows 使用原生文件锁，macOS 和 Linux 使用 POSIX 文件锁。移动端和网页端使用摘要接续，无法直接运行电脑的 Hooks。
 
 ## 自测与更多说明
 
 ```bash
 python3 -I -m unittest discover -s tests -v
 ```
+
+[跨平台测试](https://github.com/YangLing-xvil/context-guard/actions/workflows/platforms.yml) 覆盖本机程序和模拟事件。客户端是否已信任事件，请在各自设备上确认。
 
 [完整使用手册](docs/guide.md) 包含升级、无读数排查、摘要恢复、目录权限和卸载说明。[变更记录](CHANGELOG.md) 列出了本版修改。
 
