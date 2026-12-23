@@ -263,10 +263,81 @@ class GuardTests(unittest.TestCase):
         entry = {"主题": "复核", "经验": "每次写入后回读"}
         self.assertTrue(self.cli("learn", body=entry)["updated"])
         self.assertFalse(self.cli("learn", body=entry)["updated"])
-        self.cli("learn", body=dict(entry, 经验="回读后比对"))
+        updated = dict(entry, 经验="回读后比对")
+        self.assertTrue(self.cli("learn", body=updated)["review_required"])
+        prior = self.cli("recall", "--global")["items"][0]
+        self.assertEqual(prior["内容"], entry["经验"])
+        self.assertTrue(self.cli("learn","--replace",prior["版本"],body=updated)["updated"])
+        self.assertTrue(self.cli("learn","--replace",prior["版本"],body=entry)["review_required"])
         result = self.cli("recall", "--global", cwd=other)
         self.assertEqual([x["内容"] for x in result["items"]], ["回读后比对"])
         self.cli("learn", body=dict(entry, 经验="a@example.invalid"), fail=True)
+
+    def test_keep_goals_retire_actions_and_filter(self):
+        first = dict(SUMMARY, 约束="保持小写", 待核实="核对批次")
+        self.cli("save", body=first)
+        second = {"目标":"对账", "决定":"按月核对", "下一步":"确认清单"}
+        merged = self.cli("save", body=second)["knowledge"]
+        self.assertEqual(merged["retired_actions"], 2)
+        rows = self.cli("recall", "--goal", SUMMARY["目标"])["items"]
+        self.assertEqual({r["类别"] for r in rows}, {"已验证", "约束"})
+        self.assertEqual(len(self.cli("recall","--group","durable")["items"]), 3)
+        todo = self.cli("recall","--group","active")["items"]
+        self.assertEqual([r["内容"] for r in todo], ["确认清单"])
+        self.assertEqual(self.cli("read")["摘要"], second)
+        self.cli("save", body=first)
+        self.assertEqual(len(self.cli("recall","--group","durable")["items"]), 3)
+
+    def test_normalization_and_conflict_labels(self):
+        self.cli("save", body={"目标":"区域 A", "已验证":"确认  7 项"})
+        self.cli("save", sid="second-session", body={"目标":"区域  A", "已验证":"确认 7 项"})
+        rows = self.cli("recall")["items"]
+        self.assertEqual((len(rows), rows[0]["来源数"], rows[0]["需核对"]), (1, 2, False))
+        self.cli("save", sid="third-session", body={"目标":"区域 A", "已验证":"确认 8 项"})
+        self.assertEqual([r["需核对"] for r in self.cli("recall")["items"]], [True, True])
+
+    def test_old_index_migrates_once(self):
+        self.cli("save", body=SUMMARY)
+        base = self.app / "records"
+        db = sqlite3.connect(next((base / "knowledge").glob("*.sqlite3")))
+        try:
+            db.execute("UPDATE refs SET owner=substr(owner,1,24)")
+            db.commit()
+        finally:
+            db.close()
+        self.cli("save", body={"目标":"另一目标","已验证":"核对正确"})
+        self.assertEqual(len(self.cli("recall")["items"]), 2)
+        self.cli("save", body=SUMMARY)
+        rows = self.cli("recall", "--goal", SUMMARY["目标"])["items"]
+        self.assertEqual([r["来源数"] for r in rows], [1,1])
+
+    def test_index_retry_does_not_drop_pending(self):
+        self.cli("meter","--id","a","--result","10001")
+        blocked = self.app / "records" / "knowledge"
+        blocked.write_text("occupied")
+        out = self.cli("save", body=SUMMARY)
+        self.assertTrue(out["meter"]["index_pending"])
+        self.assertIn("error", out["knowledge"])
+        self.assertEqual(self.cli("read")["摘要"], SUMMARY)
+        self.assertEqual(self.cli("reviewed")["meter"]["pending"], 1)
+        blocked.unlink()
+        out = self.cli("save", body=SUMMARY)
+        self.assertFalse(out["meter"]["index_pending"])
+        self.assertEqual(out["meter"]["pending"], 0)
+        self.assertEqual(len(self.cli("recall")["items"]), 2)
+
+    def test_recall_pagination(self):
+        for i in range(6):
+            self.cli("save", sid="example-id-"+str(i), body=dict(
+                SUMMARY, 目标="项目"+str(i), 约束="只读", 文件="demo.md",
+                决定="核实", 待核实="复算"))
+        page = self.cli("recall")
+        self.assertEqual(page["next_offset"], 30)
+        more = self.cli("recall", "--offset", str(page["next_offset"]))
+        self.assertIsNone(more["next_offset"])
+        self.assertEqual(len(more["items"]), 6)
+        self.assertFalse(any(r in more["items"] for r in page["items"]))
+        self.cli("recall", "--offset", "-1", fail=True)
 
     def test_unknown_usage(self):
         self.assertIsNone(self.cli("check")["percent"])
