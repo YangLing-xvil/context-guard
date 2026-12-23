@@ -106,6 +106,6 @@ python3 -I -m unittest discover -s tests -v
 
 [跨平台测试](https://github.com/YangLing-xvil/context-guard/actions/workflows/platforms.yml) 覆盖本机程序和模拟事件。客户端是否已信任事件，请在各自设备上确认。
 
-[完整使用手册](guide.md) 包含升级、无读数排查、摘要恢复、目录权限和卸载说明。[变更记录](CHANGELOG.md) 列出了本版修改。
+[完整使用手册](guide.md) 包含升级、无读数排查、摘要恢复、目录权限和卸载说明。[变更记录](../CHANGELOG.md) 列出了本版修改。
 
 相关官方文档可查阅 [Codex Hooks](https://learn.chatgpt.com/docs/hooks)、[AGENTS.md](https://learn.chatgpt.com/docs/agent-configuration/agents-md) 和 [ChatGPT 技能](https://help.openai.com/en/articles/20001066-skills-in-chatgpt)。
