@@ -16,3 +16,6 @@ thresholds.json
 *.zip
 guard-transfer*.json
 transfer.json
+
+knowledge/
+*.sqlite3*

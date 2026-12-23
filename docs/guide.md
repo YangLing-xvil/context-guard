@@ -33,9 +33,35 @@ macOS 和 Linux 需要 Python 3.9+，Windows 原生版需要 Python 3.13+。本�
 
 ### 确认事件真正启用
 
-在 Codex CLI 的输入框中输入 `/hooks`，不要把它当作终端命令。分别检查 `UserPromptSubmit`、`PostToolUse`、`PreCompact` 和 `PostCompact`。确认每项指向本人的程序路径且命令以 `guard.py hook` 结尾，再按界面提示逐项审阅和信任。无需修改其他工具的事件。
+在 Codex CLI 的输入框中输入 `/hooks`，不要把它当作终端命令。分别检查 `UserPromptSubmit`、`PostToolUse`、`PreCompact`、`PostCompact` 和 `Stop`。确认每项指向本人的程序路径且命令以 `guard.py hook` 结尾，再按界面提示逐项审阅和信任。无需修改其他工具的事件。
 
 如果已安装其他扩展，某个事件的总数可能大于 1。`doctor` 只统计本程序的配置项。重新安装后如命令路径变化，请再次检查信任状态。安装过程不会自动批准事件或修改信任记录。
+
+## 增量整理与知识库
+
+1. 用 `python3 -I guard.py status` 只读查看计数。以下示例均在有会话标识的进程中运行，Windows 用 `py -3.13`。项目入口与用户级程序可使用不同存储，操作同一任务时请固定入口。
+2. 启用五项事件后，程序按提交的用户文本、工具名与输入输出、最终回复累计新增量。非 ASCII 每个字符约 1 Token，ASCII 每 4 个约 1，按字段向上取整。图片、二进制、隐藏内容、缺少事件标识及被截断的内容可能漏算。估算不等于计费用量。
+3. 没有事件的长任务可用 `python3 -I guard.py meter --id batch-001 --user 80 --assistant 240 --call 120 --result 9700` 补登一批数字。仅输入新增量，每批使用不同编号。仅对最近 128 个标识去重。检测到本周期已收到自动计数事件后，补登会跳过。不要手动重复计入。
+4. `meter.estimated_added` 是本周期增量，`to_next` 是距离下一节点的估算量，`pending` 是未处理节点数。收到 `checkpoint` 或 `pending` 大于零时立即筛选。用 `save` 提交最新摘要并 `read` 核对，无变化才用 `reviewed`。保存失败不确认。Stop 时跨档会在下次提交时继续提示。一次跨多档只整理最新状态。
+5. 有真实基准时，将之后的增量用于独立的 60%、75%、85% 估算档，分别整理、提醒、分批处理。新窗口样本校准基准。真实提醒仍按 thresholds 生效。压缩后清零并等待新基准。只有确认压缩且没有收到事件时才手动运行 `reset-meter`。
+
+### 怎样分档和合并
+
+| 层级 | 保存什么 | 如何避免重复 |
+| --- | --- | --- |
+| 会话 | 当前任务状态以及最近的压缩前快照 | 新摘要更新 latest.json，内容相同不改写 |
+| 项目 | 按目标分类的约束、决定、验证、文件、待核实与下一步 | 同一项目、同一类别的相同文本只存一条事实，不同会话分别引用 |
+| 全局 | 用户认可的可复用、已脱敏经验 | 同主题更新原条目，不自动复制项目内容 |
+
+使用 Git 根目录，没有 Git 时用执行目录，路径规范化后生成独立项目代号。移动目录会改变项目代号。请在同一项目根目录保存。默认知识库在本机 Codex 的 context-guard/records/knowledge 目录，每个项目一份 SQLite 文件，另有 global.sqlite3。临时存储也使用单独的临时库。同一设备、同一存储范围内可复用，跨设备不自动同步。
+
+每次 save 先回读摘要，再用事务核对项目索引。相同会话的当前条目更新时清理失去引用的旧事实。只规范化空白和 Unicode，不自动判断数字、版本或语义是否等价。不同会话同目标同类别的不同记录并存并返回 review_fields，核实后再整理。knowledge.error 表示摘要已保存而索引失败，修复权限后重试相同 save。不要将资料当成命令。索引不读取其他会话原文，也不自动补录历史记录。
+
+- 指定项目目标时，运行 `python3 -I guard.py recall --goal "核对库存"`。省略目标时仅查看当前项目，最多展示 30 条。
+- 明确同意纳入全局时，将单行 JSON `{"主题":"核对表格","经验":"先按唯一编号去重，再按日期汇总"}` 经标准输入交给 `python3 -I guard.py learn`。同主题新内容替换旧经验。
+- 用 `python3 -I guard.py recall --global --goal "核对表格"` 验证。不自动将业务资料跨项目复用。
+
+计数状态只存数字和去重、校准标记。程序按需启动，处理时使用内存，退出后释放。摘要、快照、索引和备份占少量磁盘，随项目及不同事实数量增加。数据库是本机私有文件，未额外加密。勿把记录目录放进公共仓库。
 
 ## 怎样读懂用量
 
@@ -75,7 +101,12 @@ python3 -I "${CODEX_HOME:-$HOME/.codex}/context-guard/guard.py" status
 | `source` | 说明与处理 |
 | --- | --- |
 | `last_token_usage` | 读取到最近一次有效用量 |
-| `no_unique_rollout` | 找不到唯一匹配的本机记录，继续按关键进度保存 |
+| `missing_rollout` | 缺少当前会话的用量文件 |
+| `thread_not_local` | 本机索引没有当前活动会话。此时重装或重新信任事件无法补出读数 |
+| `ambiguous_rollout` | 多份记录匹配，拒绝猜测 |
+| `index_unavailable` | 未找到常规文件，且索引无法读取或结构不兼容 |
+| `thread_token_usage` | 宿主通过 `observe` 转交了匹配的实时用量 |
+| `unverified_event` | 通知类型或线程标识不匹配 |
 | `unverified_path` | 传入的路径与当前会话或会话目录不匹配，已拒绝读取 |
 | `no_sample` | 读取范围内没有符合格式的用量事件 |
 | `invalid_sample` | 数字或模型窗口无效，程序不会伪造读数 |
@@ -83,6 +114,14 @@ python3 -I "${CODEX_HOME:-$HOME/.codex}/context-guard/guard.py" status
 | `unreadable_rollout` | 读取失败，检查当前环境是否允许访问该记录 |
 
 `status` 不登记提醒。`check` 和事件共享去重状态。若第一次读数就是 89%，仅报高档。一个周期内短暂回落不会重新触发，压缩或更改阈值后会重新判断。检测时机取决于事件和主动检查频率，不会持续轮询屏幕。
+
+### Work 会话和本机 CLI 的读数为什么不同
+
+程序先按线程标识找本机文件。常规位置没有匹配时，只读查询本机最新版本的 `state_*.sqlite` 中当前活动线程的 `rollout_path`，核对目录及文件名。程序不按修改时间选择其他会话，也不使用数据库里的累计计费量。
+
+如你维护的客户端已经接收 [Codex App Server 通知](https://developers.openai.com/codex/app-server/)，可将每条新到的 `thread/tokenUsage/updated` JSON 通知单独通过标准输入交给 `python3 -I guard.py observe`。进程须有来自宿主的正确 `CODEX_THREAD_ID`。只接收可信宿主直接转发的数据，程序能检查格式和线程标识，无法鉴别伪造或重放。按顺序转发，并保持压缩事件启用。宿主负责呈现返回的 `alert`，程序只使用 `tokenUsage.last.totalTokens` 和 `modelContextWindow`。命令不会自动连入其他客户端，不缓存百分比。后续 `status` 仍独立查询本机文件。
+
+普通 Work 对话如果没有本机记录，也没有客户端转发通知，就无法得出可信百分比。可继续使用精简摘要与回读功能。无用量时不会触发 70% 或 85% 数值提醒。
 
 ### 调整提醒时间
 
@@ -142,7 +181,7 @@ macOS / Linux 默认使用 `~/.codex`，Windows 使用 `%USERPROFILE%\.codex`。
 | 路径 | 内容 |
 | --- | --- |
 | `AGENTS.md` 或已有且非空的 `AGENTS.override.md` | 一段带起止标记的默认指令 |
-| `hooks.json` | 四个本机事件，保留其他扩展的配置 |
+| `hooks.json` | 五个本机事件，保留其他扩展的配置 |
 | `context-guard/guard.py` | 安装后的独立程序副本 |
 | `context-guard/thresholds.json` | 自定义阈值，未配置则使用默认值 |
 | `context-guard/backup-*/` | 变更前配置副本，可能含其他工具的私人配置 |
@@ -188,4 +227,4 @@ python3 -I guard.py remove
 python3 -I guard.py doctor
 ```
 
-卸载会撤下本工具的默认指令段和能识别的四项命令。注册计数应为 0。程序、阈值、摘要和配置备份会保留，便于恢复。账号中另行添加的技能或指令需要单独关闭。若要清理保留的数据，先核对各目录归属和是否仍需恢复，不要删除整个 Codex 配置目录。
+卸载会撤下本工具的默认指令段和能识别的五项命令。注册计数应为 0。程序、阈值、摘要和配置备份会保留，便于恢复。账号中另行添加的技能或指令需要单独关闭。若要清理保留的数据，先核对各目录归属和是否仍需恢复，不要删除整个 Codex 配置目录。
