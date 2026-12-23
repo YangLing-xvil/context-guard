@@ -19,7 +19,7 @@ class GuardTests(unittest.TestCase):
         sandbox = tempfile.TemporaryDirectory()
         self.addCleanup(sandbox.cleanup)
         root = Path(sandbox.name).resolve()
-        self.home = root / "Codex Test"
+        self.home = root / "Codex 中文 Test"
         parent = self.home / "sessions/2026/01/02"
         parent.mkdir(parents=True)
         self.log = parent / f"rollout-test-{SID}.jsonl"
@@ -34,7 +34,7 @@ class GuardTests(unittest.TestCase):
                    CODEX_SESSION_ID="", TMPDIR=str(self.home.parent))
         result = subprocess.run(
             [sys.executable, "-I", str(program), *args], input=json.dumps(body),
-            capture_output=True, text=True, env=env, cwd=cwd or self.repo, timeout=10,
+            capture_output=True, text=True, encoding="utf-8", env=env, cwd=cwd or self.repo, timeout=30,
         )
         if fail:
             self.assertNotEqual(result.returncode, 0)
@@ -60,19 +60,19 @@ class GuardTests(unittest.TestCase):
 
     def test_install_reinstall_remove(self):
         old = "# 其他设置\n"
-        self.agents.write_text(old)
+        self.agents.write_bytes(old.encode("utf-8"))
         prior = {"hooks": {"PostToolUse": [{"hooks": [{"type": "command", "command": "echo ok"}]}]}}
         self.hooks.write_text(json.dumps(prior))
         backup = Path(self.cli("install")["backup"])
-        self.assertEqual((backup / "AGENTS.md").read_text(), old)
+        self.assertEqual((backup / "AGENTS.md").read_text(encoding="utf-8"), old)
         self.assertFalse(self.cli("install")["changed"])
         report = self.cli("doctor", program=self.app / "guard.py")
         self.assertTrue(report["instructions_match"] and report["program_matches"])
         self.assertEqual(list(report["registered"].values()), [1] * 4)
-        self.assertEqual(len(json.loads(self.hooks.read_text())["hooks"]["PostToolUse"]), 2)
+        self.assertEqual(len(json.loads(self.hooks.read_text(encoding="utf-8"))["hooks"]["PostToolUse"]), 2)
         self.cli("remove")
-        self.assertEqual(self.agents.read_text(), old)
-        self.assertEqual(json.loads(self.hooks.read_text()), prior)
+        self.assertEqual(self.agents.read_text(encoding="utf-8"), old)
+        self.assertEqual(json.loads(self.hooks.read_text(encoding="utf-8")), prior)
         self.assertFalse(self.cli("remove")["changed"])
 
     def test_invalid_config_no_partial_install(self):
@@ -84,9 +84,14 @@ class GuardTests(unittest.TestCase):
     def test_symlink_rejected(self):
         target = self.home / "original"
         target.write_text("keep")
-        self.agents.symlink_to(target)
+        try:
+            self.agents.symlink_to(target)
+        except OSError as exc:
+            if getattr(exc, "winerror", None) == 1314:
+                self.skipTest("Windows symlink creation unavailable")
+            raise
         self.cli("install", fail=True)
-        self.assertEqual(target.read_text(), "keep")
+        self.assertEqual(target.read_text(encoding="utf-8"), "keep")
 
     def test_read_only_status(self):
         self.sample(730)
@@ -138,8 +143,9 @@ class GuardTests(unittest.TestCase):
     def test_validated_checkpoint_and_recovery(self):
         data = dict(SUMMARY, 待核实="复核异常行")
         path = Path(self.cli("save", body=data)["saved"])
-        self.assertEqual(path.stat().st_mode & 0o777, 0o600)
-        self.assertEqual(path.parent.stat().st_mode & 0o777, 0o700)
+        if os.name != "nt":
+            self.assertEqual(path.stat().st_mode & 0o777, 0o600)
+            self.assertEqual(path.parent.stat().st_mode & 0o777, 0o700)
         before = path.stat().st_mtime_ns
         self.cli("save", body=data)
         self.assertEqual(before, path.stat().st_mtime_ns)
@@ -148,11 +154,11 @@ class GuardTests(unittest.TestCase):
         self.hook("PreCompact")
         snap = path.with_name("before-compact.json")
         self.assertEqual(snap.read_bytes(), path.read_bytes())
-        self.assertNotIn("do not retain", snap.read_text())
+        self.assertNotIn("do not retain", snap.read_text(encoding="utf-8"))
         path.write_text("{")
         self.assertEqual(self.cli("read")["来源"], "压缩前备份")
         self.assertIn("未确认", self.hook("PreCompact")["systemMessage"])
-        self.assertEqual(json.loads(snap.read_text())["摘要"], SUMMARY)
+        self.assertEqual(json.loads(snap.read_text(encoding="utf-8"))["摘要"], SUMMARY)
 
     def test_private_or_invalid_data(self):
         path = Path(self.cli("save", body=SUMMARY)["saved"])
@@ -186,6 +192,61 @@ class GuardTests(unittest.TestCase):
         self.assertNotIn("alert", self.cli("check"))
         self.sample(770)
         self.assertEqual(self.cli("check")["alert"], 70)
+
+    def test_device_handoff(self):
+        self.cli("save", body=SUMMARY)
+        bundle = self.cli("export")
+        self.assertEqual(bundle, {"format": "context-guard/1", "summary": SUMMARY})
+        self.assertNotIn(SID, json.dumps(bundle))
+        self.assertEqual(self.cli("import", body=bundle, sid="")["preview"], SUMMARY)
+        other = "target-session"
+        self.assertNotIn("摘要", self.cli("read", sid=other))
+        self.assertTrue(self.cli("import", "--apply", body=bundle, sid=other)["applied"])
+        self.assertEqual(self.cli("read", sid=other)["摘要"], SUMMARY)
+        bundle["summary"]["下一步"] = "不应覆盖"
+        self.cli("import", "--apply", body=bundle, sid=other, fail=True)
+        self.assertEqual(self.cli("read", sid=other)["摘要"], SUMMARY)
+
+    def test_file_transfer_no_clobber(self):
+        self.cli("save", body=SUMMARY)
+        path = self.home / "跨设备 交接.json"
+        self.cli("export", "--out", str(path))
+        raw = path.read_bytes()
+        self.cli("export", "--out", str(path), fail=True)
+        self.assertEqual(raw, path.read_bytes())
+        path.write_bytes(b"\xef\xbb\xbf" + raw)
+        self.assertEqual(self.cli("import", "--file", str(path), sid="")["preview"], SUMMARY)
+        self.cli("import", "--file", str(path), "--apply", sid="example-new")
+        self.assertEqual(self.cli("read", sid="example-new")["摘要"], SUMMARY)
+
+    def test_reject_sensitive_transfer(self):
+        for summary in (dict(SUMMARY, 文件=r"C:\Users\test\report"),
+                        dict(SUMMARY, 文件=r"\\server\share"),
+                        dict(SUMMARY, 约束="发给 a@example.invalid"),
+                        dict(SUMMARY, 原始对话="不应保留")):
+            self.cli("import", "--apply", body={"format": "context-guard/1",
+                                               "summary": summary}, fail=True)
+        self.cli("import", "--apply", body={"format": "unknown", "summary": SUMMARY}, fail=True)
+        self.assertFalse(self.app.exists())
+
+    def test_generated_hook_execution(self):
+        self.cli("install")
+        self.sample(760)
+        command = json.loads(self.hooks.read_text(encoding="utf-8"))[
+            "hooks"]["UserPromptSubmit"][0]["hooks"][0]["command"]
+        payload = dict(hook_event_name="UserPromptSubmit", session_id=SID,
+                       transcript_path=str(self.log), cwd=str(self.repo))
+        result = subprocess.run(command, input=json.dumps(payload), shell=True,
+                                cwd=self.repo, capture_output=True, encoding="utf-8",
+                                env=dict(os.environ, CODEX_HOME=str(self.home)), timeout=20)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("76%", json.loads(result.stdout)["systemMessage"])
+
+    def test_simultaneous_alert_once(self):
+        self.sample(710)
+        with ThreadPoolExecutor(max_workers=4) as pool:
+            out = list(pool.map(self.hook, ["PostToolUse"] * 4))
+        self.assertEqual(sum("systemMessage" in result for result in out), 1)
 
     def test_concurrent_sessions(self):
         def save(sid):

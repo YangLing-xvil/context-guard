@@ -1,0 +1,35 @@
+name: Platform tests
+on:
+  push:
+    paths:
+      - 'guard.py'
+      - 'tests/**'
+      - '.github/workflows/platforms.yml'
+  pull_request:
+    paths:
+      - 'guard.py'
+      - 'tests/**'
+      - '.github/workflows/platforms.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Context Guard on ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - run: python -I guard.py demo
+      - run: python -I -m unittest discover -s tests -v
