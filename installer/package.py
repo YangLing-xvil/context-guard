@@ -1,0 +1,31 @@
+"""Rebuild the small, auditable end-user ZIP from the tracked sources."""
+import stat
+from pathlib import Path
+from zipfile import ZipFile, ZipInfo
+
+ROOT = Path(__file__).resolve().parents[1]
+OUTPUT = ROOT / "downloads/Context-Guard.zip"
+
+
+def package(dest=OUTPUT):
+    files = {"Start-Mac.command": "installer/Start-Mac.command",
+             "Start-Windows.cmd": "installer/Start-Windows.cmd",
+             "使用说明.txt": "installer/使用说明.txt",
+             "support/launch.py": "installer/launch.py",
+             "support/guard.py": "guard.py"}
+    dest.parent.mkdir(exist_ok=True)
+    with ZipFile(dest, "w") as archive:
+        for name, source in files.items():
+            member = ZipInfo("Context-Guard/" + name, (2026, 1, 1, 0, 0, 0))
+            member.create_system = 3
+            mode = 0o755 if name.endswith(".command") else 0o644
+            member.external_attr = (stat.S_IFREG | mode) << 16
+            raw = (ROOT / source).read_bytes().replace(b"\r\n", b"\n")
+            if name.endswith((".cmd", ".txt")):
+                raw = raw.replace(b"\n", b"\r\n")
+            archive.writestr(member, raw)
+
+
+if __name__ == "__main__":
+    package()
+    print(OUTPUT.name, OUTPUT.stat().st_size, "bytes")

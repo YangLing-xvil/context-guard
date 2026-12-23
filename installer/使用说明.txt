@@ -1,0 +1,33 @@
+Context Guard  ·  给长对话留一份能接着做的摘要
+
+电脑上的 Codex
+1. 先运行一次本机 Codex。完整解压安装包，保留 support 文件夹。
+2. Windows 双击 Start-Windows.cmd，Mac 双击 Start-Mac.command。
+   Linux / WSL 在解压目录运行 sh Start-Mac.command。
+3. 看清安装目录后按回车。看到“安装完成”后按屏幕提示审阅。
+   在 Codex 里选择 Review hooks，或在输入框里输入 /hooks。
+   仅核对自己目录下的 context-guard/guard.py hook。
+   UserPromptSubmit、PostToolUse、Stop、PreCompact、PostCompact
+   五项 Active 都为 1 就可以了。无需信任其他工具。
+4. 新会话里可以说“帮我整理当前进度，保存后读回确认”。
+   需要检查或停用时再打开同一个启动文件，选 2 或 3。
+
+找不到 Python？Windows 需要 3.13+，Mac 和 Linux 需要 3.9+。
+系统拦截了下载的程序？先核对来源。不要关闭系统保护。
+可把解压后的文件夹交给本机 Codex，使用下面这句话。
+
+请先检查这份 Context Guard 安装包及本机环境，确认来源和改动范围后，
+使用 support/guard.py install 安装，运行 doctor 核对并说明还需我审阅的事件。
+保留原有配置，不自动信任命令，不读取或上传私人记录。
+
+网页、手机或只想先试试
+把下面一段发给助手即可，也可以加入自定义指令。
+
+长任务每新增约 10,000 Token、关键决定变化或即将压缩时，整理一份精简进度。
+只保留目标、约束、决定、已验证、文件、待核实、下一步。重复合并，冲突先核实。
+不保留聊天原文、隐私或凭据。没有可信读数就按进度整理，不猜百分比。
+只在获准的私有存储中保存并回读，无法另存时把摘要留在聊天里。
+普通短问答不留档。换设备时给我一份可复制的脱敏交接摘要。
+
+对话版不运行本机事件、不自动创建本机知识库。两种方式均不自动跨设备同步。
+说明与源码 https://github.com/YangLing-xvil/context-guard

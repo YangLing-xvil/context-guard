@@ -1,5 +1,8 @@
 # Context Guard 使用手册
 
+**初次使用可直接[下载安装包](https://github.com/YangLing-xvil/context-guard/raw/main/downloads/Context-Guard.zip)。** 解压后 Windows 双击 `Start-Windows.cmd`，Mac 双击 `Start-Mac.command`。Linux 在解压目录运行 `sh Start-Mac.command`。下文涉及 `guard.py` 的命令适用于源码目录，安装包内该文件位于 `support` 子目录。
+
+
 [返回首页](../README.md) · [多端安装与交接](devices.md) · [安装](#安装前准备) · [读数](#怎样读懂用量) · [备份与恢复](#备份与恢复) · [升级](#从早期版本升级) · [故障排查](#故障排查) · [卸载](#停用和卸载)
 
 ## 安装前准备

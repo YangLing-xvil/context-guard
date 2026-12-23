@@ -3,11 +3,15 @@ on:
   push:
     paths:
       - 'guard.py'
+      - 'installer/**'
+      - 'downloads/Context-Guard.zip'
       - 'tests/**'
       - '.github/workflows/platforms.yml'
   pull_request:
     paths:
       - 'guard.py'
+      - 'installer/**'
+      - 'downloads/Context-Guard.zip'
       - 'tests/**'
       - '.github/workflows/platforms.yml'
   workflow_dispatch:

@@ -19,3 +19,5 @@ transfer.json
 
 knowledge/
 *.sqlite3*
+
+!downloads/Context-Guard.zip

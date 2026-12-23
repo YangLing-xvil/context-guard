@@ -1,0 +1,94 @@
+"""Exercise the ZIP end users download, always with an isolated CODEX_HOME."""
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+import unittest
+import zipfile
+
+ROOT = Path(__file__).resolve().parents[1]
+ZIP = ROOT / "downloads/Context-Guard.zip"
+
+
+class Installer(unittest.TestCase):
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.base = Path(temp.name).resolve()
+        with zipfile.ZipFile(ZIP) as zf:
+            zf.extractall(self.base / "中文 Folder")
+        self.unpack = self.base / "中文 Folder/Context-Guard"
+        self.home = self.base / "配置目录 Test"
+        self.home.mkdir()
+        self.agents = self.home / "AGENTS.md"
+        self.hooks = self.home / "hooks.json"
+
+    def start(self, answers="", check=False, code=0):
+        if os.name == "nt":
+            command = [os.environ["COMSPEC"], "/d", "/c", "Start-Windows.cmd"]
+        else:
+            command = ["/bin/sh", "Start-Mac.command"]
+        if check:
+            command.append("--check")
+        env = dict(os.environ, CODEX_HOME=str(self.home), PYTHONUTF8="1")
+        result = subprocess.run(command, cwd=self.unpack, env=env, input=answers,
+                                timeout=55, capture_output=True, encoding="utf-8", errors="replace")
+        self.assertEqual(result.returncode, code, result.stdout + result.stderr)
+        self.assertNotIn("Traceback", result.stderr)
+        return result.stdout
+
+    def test_reproducible_zip(self):
+        import runpy
+        regen = self.base / "fresh.zip"
+        runpy.run_path(str(ROOT / "installer/package.py"))["package"](regen)
+        self.assertEqual(regen.read_bytes(), ZIP.read_bytes())
+        with zipfile.ZipFile(ZIP) as zf:
+            self.assertEqual(len(zf.infolist()), 5)
+            self.assertTrue(zf.getinfo("Context-Guard/Start-Mac.command").external_attr >> 16 & 0o100)
+            self.assertIsNone(zf.testzip())
+
+    def test_install_check_and_disable(self):
+        foreign = {"hooks": [{"type": "command", "command": "echo independent"}]}
+        self.agents.write_bytes(b"# user data\n")
+        self.hooks.write_text(json.dumps({"hooks": {"Stop": [foreign]}}), encoding="utf-8")
+        out = self.start("\n")
+        self.assertIn("安装完成", out)
+        self.assertIn("/hooks", out)
+        self.assertNotIn("5/5 项信任记录匹配", out)
+        program = self.home / "context-guard/guard.py"
+        self.assertEqual(program.read_bytes(), (self.unpack / "support/guard.py").read_bytes())
+        self.assertEqual(len(list(program.parent.glob("backup-*"))), 1)
+        self.assertFalse((self.home / "config.toml").exists())
+        self.assertFalse((program.parent / "records").exists())
+        prior = [p.read_bytes() for p in (program,self.hooks,self.agents)]
+        self.assertIn("已安装", self.start("\n"))
+        self.assertIn("已安装", self.start(check=True))
+        self.assertIn("已取消", self.start("3\nn\n"))
+        self.assertEqual(prior, [p.read_bytes() for p in (program,self.hooks,self.agents)])
+        self.assertIn("已停用", self.start("3\ny\n"))
+        self.assertEqual(self.agents.read_bytes(), b"# user data\n")
+        self.assertEqual(json.loads(self.hooks.read_text(encoding="utf-8"))["hooks"], {"Stop":[foreign]})
+        self.assertTrue(program.is_file())
+
+    def test_cancel_and_inspect_only(self):
+        self.start("q\n")
+        self.start(check=True,code=2)
+        self.assertFalse(list(self.home.iterdir()))
+
+    def test_no_initialized_codex(self):
+        self.home.rmdir()
+        self.assertIn("初始化", self.start(check=True,code=2))
+        self.assertFalse(self.home.exists())
+
+    def test_corrupt_configuration_is_preserved(self):
+        self.hooks.write_text("{invalid")
+        self.start("\n",code=1)
+        self.assertEqual(self.hooks.read_text(),"{invalid")
+        self.assertFalse(self.agents.exists())
+
+    def test_incomplete_extraction(self):
+        (self.unpack / "support/launch.py").unlink()
+        self.assertIn("解压", self.start(check=True,code=1))
+        self.assertFalse(list(self.home.iterdir()))

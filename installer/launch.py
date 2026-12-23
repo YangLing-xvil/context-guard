@@ -1,0 +1,222 @@
+"""Interactive front end for the standalone Context Guard distribution."""
+import importlib.util
+import json
+import os
+from pathlib import Path
+import re
+import subprocess
+import sys
+import tempfile
+import threading
+
+
+def load_engine():
+    src = Path(__file__).resolve().with_name("guard.py")
+    if not src.is_file():
+        raise ValueError("缺少 guard.py。请先完整解压安装包，再打开启动文件。")
+    spec = importlib.util.spec_from_file_location("context_guard", src)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def find_cli():
+    # Do not search the working directory for programs.
+    folders = [d for d in os.get_exec_path() if Path(d).is_absolute()
+               and Path(d).resolve() != Path.cwd().resolve()]
+    if sys.platform == "darwin":
+        folders.extend(["/opt/homebrew/bin", "/usr/local/bin"])
+    paths = [Path(d) / ("codex.exe" if os.name == "nt" else "codex") for d in folders]
+    if sys.platform == "darwin":
+        for app in ("ChatGPT", "Codex"):
+            base = Path("/Applications") / (app + ".app") / "Contents/Resources"
+            paths.extend([base / "codex-cli/bin/codex", base / "codex"])
+    return next((p for p in paths if p.is_file() and os.access(p, os.X_OK)), None)
+
+
+def rpc(proc, number, method, params):
+    obj = {"method": method, "params": params}
+    if number:
+        obj["id"] = number
+    print(json.dumps(obj), file=proc.stdin, flush=True)
+    if number:
+        for line in proc.stdout:
+            row = json.loads(line)
+            if row.get("id") == number:
+                return row["result"]
+        raise ValueError("Codex 未返回检查结果")
+
+
+def probe(cli, hook_file, keys, work):
+    # Ask Codex itself for current command hashes. No client login or chat is needed.
+    env = dict(os.environ, CODEX_HOME=str(work))
+    with subprocess.Popen([str(cli), "app-server"], env=env, cwd=work,
+                          stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                          stderr=subprocess.DEVNULL, text=True, encoding="utf-8") as p:
+        timer = threading.Timer(8, p.kill)
+        timer.start()
+        try:
+            rpc(p, 1, "initialize", {"clientInfo": {"name": "context_guard_check", "version": "1"},
+                                     "capabilities": {"experimentalApi": True}})
+            rpc(p, None, "initialized", {})
+            result = rpc(p, 2, "hooks/list", {"cwds": [str(work)]})["data"][0]
+            if result.get("errors"):
+                return None
+            matches = {}
+            for row in result["hooks"]:
+                name = row["eventName"][:1].upper() + row["eventName"][1:]
+                key = row["key"]
+                if name in keys and key.startswith(str(hook_file) + ":"):
+                    target, expected = keys[name]
+                    if row.get("command") == expected:
+                        matches[name] = (row.get("enabled") is True and
+                                         target.get(key[len(str(hook_file)):]) == row["currentHash"])
+            return matches if set(matches) == set(keys) else None
+        finally:
+            timer.cancel()
+            if p.poll() is None:
+                p.terminate()
+                try:
+                    p.wait(timeout=2)
+                except subprocess.TimeoutExpired:
+                    p.kill()
+
+
+def receipts(g, cli):
+    """Check saved command fingerprints without trusting, running or changing any hook."""
+    if not cli:
+        return None
+    try:
+        cfg = g.contents(g.HOME / "config.toml") or ""
+        pairs = re.findall(r'\[hooks\.state\.("(?:[^"\\]|\\.)*")\]\s*trusted_hash\s*=\s*"([^"]+)"', cfg)
+        saved = {json.loads(k)[len(str(g.HOOKS)):]: v for k, v in pairs
+                 if json.loads(k).startswith(str(g.HOOKS) + ":")}
+        if not saved:
+            return None
+        config = json.loads(g.contents(g.HOOKS).lstrip("\ufeff"))
+        own, keys = {}, {}
+        for name in g.EVENTS:
+            groups = g.handlers(config, name)
+            # Keep positions for the original trust keys but do not copy unrelated commands.
+            own[name] = []
+            for group in groups:
+                handlers = []
+                for h in group["hooks"]:
+                    if g.owned(h):
+                        handlers.append(h)
+                        keys[name] = (saved, h["command"])
+                    else:
+                        handlers.append({"type": "command", "command": "ignored"})
+                own[name].append(dict(group, hooks=handlers))
+        if len(keys) != len(g.EVENTS):
+            return None
+        with tempfile.TemporaryDirectory(prefix="cg-review-") as temp:
+            work = Path(temp).resolve()
+            path = work / "hooks.json"
+            path.write_text(json.dumps({"hooks": own}), encoding="utf-8")
+            return probe(cli, path, keys, work)
+    except (OSError, ValueError, KeyError, TypeError, AttributeError, IndexError, subprocess.SubprocessError):
+        return None
+
+
+def configured(report):
+    return (report["program_matches"] and report["instructions_match"]
+            and all(n == 1 for n in report["registered"].values()))
+
+
+def review(g, cli, interactive):
+    matches = receipts(g, cli)
+    if matches and all(matches.values()):
+        print("5/5 项信任记录匹配。可以关闭此窗口，在 Codex 新会话里正常工作。")
+        return
+    if matches:
+        print("请在 Codex 复核 " + "、".join(k for k, v in matches.items() if not v))
+    else:
+        print("还需在 Codex 确认授权。若之前已确认，请查看 /hooks 的 Active 列。")
+    print("打开 Codex → Review hooks，或在 Codex 输入 /hooks。")
+    print("只审阅以下五项中指向本程序的命令，核对后逐项信任。")
+    print("  " + " · ".join(g.EVENTS))
+    print("  " + g.command() + " hook")
+    print("五项 Active 均为 1 即可。不要在系统终端直接输入 /hooks。")
+    if interactive and cli and sys.stdin.isatty():
+        if input("要现在打开 Codex 吗？按 Y 打开，直接回车跳过  ").strip().lower() == "y":
+            subprocess.run([str(cli)], cwd=Path.home(), check=False)
+
+
+def run(g, action=None):
+    print("\n  Context Guard   " + g.VERSION + "\n")
+    if not g.HOME.is_dir():
+        print("还没有找到 Codex 的配置目录。请先打开并初始化本机 Codex，再重新运行。")
+        print("只用网页或手机？请看安装包内的「使用说明.txt」。")
+        return 2
+    report = g.doctor()
+    ready = configured(report)
+    installed = any(report["registered"].values()) or report["instructions_match"]
+    if ready:
+        print("已安装。默认规则和 5 项事件配置完整。")
+    elif installed:
+        print("已发现旧版本或不完整的配置，可以更新或修复。")
+    else:
+        print("长任务每新增约 10,000 Token 请求整理进度，摘要保存在本机。")
+    print("配置目录  " + str(g.HOME))
+    interactive = action is None
+    if interactive:
+        if not ready:
+            print("安装会写入程序、默认规则和 5 项事件。变更前会备份已有文件。")
+        default = "2" if ready else "1"
+        print("\n  1  安装或更新    2  检查状态    3  停用    Q  退出")
+        choice = input("直接回车" + ("检查状态" if ready else "安装") + "，或输入选项  ").strip().lower()
+        action = {"1": "install", "2": "check", "3": "remove"}.get(choice or default)
+        if not action:
+            print("已退出，配置未修改。")
+            return 0
+    if action == "remove":
+        if input("将撤下本程序的规则和事件，保留知识库与摘要。输入 Y 确认  ").strip().lower() != "y":
+            print("已取消。")
+            return 0
+        if installed:
+            g.configure(remove=True)
+            after = g.doctor()
+            if any(after["registered"].values()) or after["instructions_match"]:
+                raise ValueError("停用未完成，请保留备份并核对配置。")
+        print("已停用。其他扩展和已保存的资料不受影响。")
+        return 0
+    if action == "install" and not ready:
+        print("正在用临时样本测试提醒、保存和恢复…", flush=True)
+        if not g.demo().get("snapshot_verified"):
+            raise ValueError("自测失败，未安装。")
+        result = g.configure()
+        if result.get("backup"):
+            print("原配置已备份到 " + result["backup"])
+        report = g.doctor()
+        ready = configured(report)
+        if not ready:
+            raise ValueError("安装后未通过检查，请核对原配置和备份。")
+        print("安装完成。自测通过，已核对默认规则和全部 5 项事件。")
+    if not ready:
+        print("尚未就绪。重新打开本程序并选 1 安装或修复。")
+        return 2
+    review(g, find_cli(), interactive)
+    return 0
+
+
+if __name__ == "__main__":
+    if os.name != "nt":
+        os.umask(0o077)
+    for stream in (sys.stdout, sys.stderr):
+        if not stream.isatty():
+            stream.reconfigure(encoding="utf-8")
+    try:
+        action = None if len(sys.argv) == 1 else {"--check": "check"}[sys.argv[1]]
+        code = run(load_engine(), action)
+    except (KeyboardInterrupt, EOFError):
+        print("\n已取消。")
+        code = 1
+    except PermissionError:
+        print("没有权限读写该目录。请使用平时运行 Codex 的账号，检查配置目录权限。")
+        code = 1
+    except (ValueError, KeyError, OSError, subprocess.SubprocessError) as error:
+        print("操作未完成。", str(error) if type(error) is ValueError else type(error).__name__)
+        print("请检查是否已解压全部文件、配置格式是否正确。无需删除原配置。")
+        code = 1
+    sys.exit(code)

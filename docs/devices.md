@@ -1,5 +1,8 @@
 # 换设备继续工作
 
+**初次使用可直接[下载安装包](https://github.com/YangLing-xvil/context-guard/raw/main/downloads/Context-Guard.zip)。** 解压后 Windows 双击 `Start-Windows.cmd`，Mac 双击 `Start-Mac.command`。Linux 在解压目录运行 `sh Start-Mac.command`。下文涉及 `guard.py` 的命令适用于源码目录，安装包内该文件位于 `support` 子目录。
+
+
 [首页](../README.md) · [使用手册](guide.md) · [技能规则](../SKILL.md)
 
 **选你正在使用的环境。** 同一台 Windows 或 Mac 电脑上，浏览器里的 ChatGPT 和本机 Codex 可以采用不同方式。能否执行本机程序取决于会话提供的工具和权限。
