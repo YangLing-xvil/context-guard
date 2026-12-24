@@ -14,6 +14,8 @@ def package(dest=OUTPUT):
              "support/launch.py": "installer/launch.py",
              "support/desk.py": "desk.py",
              "support/guard.py": "guard.py"}
+    for name in ("SKILL.md", "agents/openai.yaml", "scripts/organize.py"):
+        files["support/context-organize/" + name] = "skills/context-organize/" + name
     dest.parent.mkdir(exist_ok=True)
     with ZipFile(dest, "w") as archive:
         for name, source in files.items():

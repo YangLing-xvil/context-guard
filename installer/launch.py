@@ -143,6 +143,41 @@ def review(g, cli, interactive):
             subprocess.run([str(cli)], cwd=Path.home(), check=False)
 
 
+def companion(g, install=False):
+    """Keep the optional manual entry independent from hooks and user overrides."""
+    source = Path(__file__).resolve().parent / "context-organize"
+    parent = g.HOME / "skills"
+    target = parent / "context-organize"
+    names = ("SKILL.md", "agents/openai.yaml", "scripts/organize.py")
+    if g.linked(parent) or g.linked(target):
+        return "技能目录含链接，已跳过整理本会话。"
+    if not target.exists() and not install:
+        return "可选 1 添加整理本会话。"
+    data = {}
+    for name in names:
+        path = source / name
+        if g.linked(source) or g.linked(path.parent) or g.linked(path) or not path.is_file():
+            raise ValueError("整理本会话组件不完整，请重新解压安装包")
+        data[name] = path.read_bytes()
+    if not target.exists():
+        parent.mkdir(mode=0o700, exist_ok=True)
+        with tempfile.TemporaryDirectory(prefix=".cg-stage-", dir=parent) as temp:
+            staged = Path(temp) / target.name
+            for name, body in data.items():
+                path = staged / name
+                path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+                path.write_bytes(body)
+            if g.linked(target) or target.exists():
+                raise ValueError("同名技能已出现，请重新检查")
+            staged.rename(target)
+    for name, body in data.items():
+        path = target / name
+        if (g.linked(path.parent) or g.linked(path) or not path.is_file()
+                or path.read_bytes() != body):
+            return "同名技能已有不同内容，保留原件，未覆盖。"
+    return "整理本会话已安装。可在原对话输入 $context-organize。"
+
+
 def run(g, action=None):
     print("\n  Context Guard   " + g.VERSION + "\n")
     if not g.HOME.is_dir():
@@ -165,6 +200,7 @@ def run(g, action=None):
             print("安装会写入程序、默认规则和 5 项事件。变更前会备份已有文件。")
         if ready:
             print("  4  查看记忆    5  整理知识库    6  续接新会话")
+        print("选 1 同时安装整理本会话，保留已有的同名自定义技能。")
         default = "2" if ready else "1"
         print("\n  1  安装或更新    2  检查状态    3  停用    Q  退出")
         choice = input("直接回车" + ("检查状态" if ready else "安装") + "，或输入选项  ").strip().lower()
@@ -213,6 +249,7 @@ def run(g, action=None):
     if not ready:
         print("尚未就绪。重新打开本程序并选 1 安装或修复。")
         return 2
+    print(companion(g, install=action == "install"))
     review(g, find_cli(), interactive)
     return 0
 

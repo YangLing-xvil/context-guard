@@ -45,7 +45,7 @@ class Installer(unittest.TestCase):
         runpy.run_path(str(ROOT / "installer/package.py"))["package"](regen)
         self.assertEqual(regen.read_bytes(), ZIP.read_bytes())
         with zipfile.ZipFile(ZIP) as zf:
-            self.assertEqual(len(zf.infolist()), 6)
+            self.assertEqual(len(zf.infolist()), 9)
             self.assertTrue(zf.getinfo("Context-Guard/Start-Mac.command").external_attr >> 16 & 0o100)
             self.assertIsNone(zf.testzip())
 
@@ -55,6 +55,11 @@ class Installer(unittest.TestCase):
         self.hooks.write_text(json.dumps({"hooks": {"Stop": [foreign]}}), encoding="utf-8")
         out = self.start("\n")
         self.assertIn("安装完成", out)
+        self.assertIn("$context-organize", out)
+        skill = self.home/"skills/context-organize"
+        for name in ("SKILL.md","agents/openai.yaml","scripts/organize.py"):
+            self.assertEqual((skill/name).read_bytes(),
+                             (self.unpack/"support/context-organize"/name).read_bytes())
         self.assertIn("/hooks", out)
         self.assertNotIn("5/5 项信任记录匹配", out)
         program = self.home / "context-guard/guard.py"
@@ -92,3 +97,26 @@ class Installer(unittest.TestCase):
         (self.unpack / "support/launch.py").unlink()
         self.assertIn("解压", self.start(check=True,code=1))
         self.assertFalse(list(self.home.iterdir()))
+
+    def test_add_companion_to_existing_engine_and_preserve_customization(self):
+        env = dict(os.environ, CODEX_HOME=str(self.home), CODEX_THREAD_ID="demo-existing-skill",
+                   CONTEXT_GUARD_NO_UI="1", PYTHONUTF8="1")
+        subprocess.check_call([sys.executable, "-I", str(self.unpack/"support/guard.py"), "install"],
+                              env=env, stdout=subprocess.DEVNULL)
+        skill = self.home/"skills/context-organize"
+        original = self.hooks.read_bytes()
+        self.start(check=True)
+        self.assertFalse(skill.exists())
+        self.assertIn("$context-organize", self.start("1\n"))
+        def invoke(data):
+            return json.loads(subprocess.check_output(
+                [sys.executable, "-I", str(skill/"scripts/organize.py")],
+                input=json.dumps(data), env=env, encoding="utf-8", cwd=self.base))
+        first = invoke({})
+        facts = {"目标":"检查示例", "决定":"保留原件"}
+        self.assertTrue(invoke({"版本":first["版本"], "摘要":facts})["verified"])
+        self.assertEqual(invoke({})["摘要"], facts)
+        (skill/"SKILL.md").write_bytes(b"custom")
+        self.assertIn("未覆盖", self.start("1\n"))
+        self.assertEqual((skill/"SKILL.md").read_bytes(), b"custom")
+        self.assertEqual(self.hooks.read_bytes(), original)
