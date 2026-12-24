@@ -82,3 +82,56 @@ class TurnTests(unittest.TestCase):
         self.call("save",dict(目标="当前计划",下一步="清点"))
         self.assertNotIn("相关记录",self.call("turn","旧版计划"))
         self.assertIn("候选目标，先确认",self.call("turn","仓储与费用和日常与复核"))
+
+    def sample_rule(self):
+        return dict(目标="日结库存", 包="后端", 规则="按入库日扣除退货，缺数量时保留空值",
+                    验收="入库8件退2件应得6件", 依据="2026-01-01 库存说明第3条",
+                    入口="示例表的入库页", 别名=["盘点", "退回+件数"])
+
+    def test_precision_on_resume_and_fresh(self):
+        data = self.sample_rule()
+        rev = self.call("rule", data)["版本"]
+        self.call("save", dict(目标="准备报告", 下一步="核对汇总"))
+        for sid in ("first-thread","new-thread"):
+            q = "数据里退回的件数怎么算"
+            r = self.call("turn", q, sid)
+            self.assertEqual(r["规则版本"],rev)
+            self.assertEqual("本会话记忆" in r,sid=="first-thread")
+            self.assertEqual([x["内容"] for x in r["相关记录"]],
+                [data["规则"],"验收示例｜"+data["验收"],"依据｜"+data["依据"],"入口｜"+data["入口"]])
+            ev = dict(session_id=sid,hook_event_name="UserPromptSubmit",prompt=q,
+                      cwd=str(self.base/"A"),turn_id="demo")
+            msg = self.call("hook",ev,sid)["hookSpecificOutput"]["additionalContext"]
+            self.assertEqual(json.loads(msg.split("\n",1)[1]),r)
+        self.assertEqual(self.call("turn","盘点",project="B"),{})
+        self.assertEqual(self.call("turn","无痕盘点"),{})
+
+    def test_precision_replacement(self):
+        data = self.sample_rule()
+        rev = self.call("rule",data)["版本"]
+        self.assertFalse(self.call("rule",data)["已更改"])
+        data.update(规则="改按出库日", 别名=["进销存"])
+        self.call("rule",data,fail=True)
+        new = self.call("rule",dict(data,版本=rev))["版本"]
+        self.assertNotEqual(new,rev)
+        self.call("rule",dict(data,版本=rev,验收="旧版"),fail=True)
+        self.assertEqual(self.call("turn","盘点"),{})
+        self.assertEqual(self.call("turn","进销存")["相关记录"][0]["内容"],"改按出库日")
+        self.call("card",dict(目标=data["目标"],包="数据",状态="已确认",内容="另一个口径"))
+        self.assertNotIn("相关记录", self.call("turn","进销存"))
+        self.call("rule",dict(data,版本=new),fail=True)
+
+    def test_precision_conflict(self):
+        a = self.sample_rule()
+        self.call("rule",a)
+        self.call("rule",dict(a,目标="退货日期",别名=["盘点+日期","汇总表+日期"]))
+        self.assertEqual(self.call("turn","日期如何盘点")["本项目上次记录"]["目标"],"退货日期")
+        self.call("card",dict(目标="汇总表",包="数据",状态="已确认",内容="合计"))
+        self.assertEqual(self.call("turn","汇总表的日期")["本项目上次记录"]["目标"],"退货日期")
+        self.assertIn("候选目标，先确认",self.call("turn","日结库存和退货日期"))
+
+    def test_precision_invalid(self):
+        for patch in [dict(别名=["验证码"]),dict(依据=""),dict(入口="甲"*100),
+                      dict(验收="a\nb"),dict(规则="甲"*101),dict(版本="old")]:
+            self.call("rule",dict(self.sample_rule(),**patch),fail=True)
+        self.assertEqual(self.call("turn","日结库存"),{})
