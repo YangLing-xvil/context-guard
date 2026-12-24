@@ -138,3 +138,22 @@ class Auto(unittest.TestCase):
         event=dict(self.event(),cwd=str(self.root))
         self.assertEqual(self.g.run("hook",event),{})
         self.assertFalse(self.g.load(self.f/"state.json").get("retry_requested"))
+
+    def test_client_word_is_not_customer_data(self):
+        facts=dict(self.note,已验证="桌面客户端已完成核对")
+        self.assertTrue(self.cli("pulse",dict(主题="客户端检查",摘要=facts))["verified"])
+        with self.assertRaises(ValueError):
+            self.g.work_pulse(io.StringIO(json.dumps(dict(摘要=dict(facts,文件="客户资料")))))
+        self.assertEqual(self.cli("read",{})["摘要"],facts)
+
+    def test_legacy_hook_flag_does_not_disable_work_mode_forever(self):
+        state=self.f/"state.json"
+        self.g.atomic(state,self.g.dump(dict(hooks_seen=True)))
+        self.assertTrue(self.cli("pulse",dict(新增=10012,批次="work-old"))["review_due"])
+        self.cli("hook",self.event("UserPromptSubmit",prompt="继续"))
+        self.assertEqual(self.cli("pulse",dict(新增=10,批次="work-live"))["skipped"],"hooks_active")
+        prior=self.g.load(state)
+        prior["last_hook_at"]-=901
+        self.g.atomic(state,self.g.dump(prior))
+        self.assertFalse(self.cli("pulse",{})["meter"]["hooks_seen"])
+        self.assertTrue(self.cli("pulse",dict(新增=10000,批次="work-resumed"))["checkpoint"])

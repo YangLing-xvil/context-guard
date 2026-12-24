@@ -474,7 +474,7 @@ PACKS = ("前端", "后端", "数据", "云服务", "执行命令")
 STAGES = ("想法", "已确认", "执行中", "已验证", "待核实", "已过期", "失败经验")
 RETIRED = ("已过期", "回收站")
 ACTIONS = ("执行中", "已验证", "失败经验")
-SENSITIVE = re.compile(r"(?i)access.?token|cookie|credential|私钥|密钥|信用卡|银行卡|验证码|密码|客户|住址|手机号|授权码|身份证|passport|api.?key|secret|[\w.+-]+@|(?:\+?\d[ \-]*){9,}")
+SENSITIVE = re.compile(r"(?i)access.?token|cookie|credential|私钥|密钥|信用卡|银行卡|验证码|密码|客户(?!端)|住址|手机号|授权码|身份证|passport|api.?key|secret|[\w.+-]+@|(?:\+?\d[ \-]*){9,}")
 def checked(value, maximum=200):
     if not isinstance(value, str) or not value.strip() or len(value)>maximum or PRIVATE.search(value) or SENSITIVE.search(value):
         raise ValueError("仅接受脱敏的单行要点，请核对内容长度和隐私")
@@ -1467,6 +1467,14 @@ def increment(mode, event, options):
     return kind + ":" + str(key), values
 
 
+def active_meter(state):
+    # A resumed thread may no longer receive hooks in the current client.
+    # A legacy boolean without a timestamp is not evidence of live events.
+    stamp=state.get("last_hook_at")
+    return bool(state.get("hooks_seen") and type(stamp) in (int,float)
+                and 0 <= time.time()-stamp < 900)
+
+
 def meter_view(state):
     counts = state.get("counts", {})
     total = sum(counts.values())
@@ -1474,12 +1482,12 @@ def meter_view(state):
             "to_next": STEP - total % STEP,
             "pending": max(0, total // STEP - state.get("reviewed", 0)),
             "index_pending": bool(state.get("index_pending")),
-            "hooks_seen": bool(state.get("hooks_seen"))}
+            "hooks_seen": active_meter(state)}
 
 
 def advance(state, change, sample, mode, status):
     """Consume only new event deltas. Never add successive full-window readings."""
-    if change and not (mode == "meter" and state.get("hooks_seen")):
+    if change and not (mode == "meter" and active_meter(state)):
         key, values = change
         tag = hashlib.sha256(key.encode()).hexdigest()[:20]
         recent = state.get("recent", [])
@@ -1492,6 +1500,7 @@ def advance(state, change, sample, mode, status):
             state["counts"] = counts
             if mode == "hook":
                 state["hooks_seen"] = True
+                state["last_hook_at"] = time.time()
         else:
             status["duplicate"] = True
     elif change:
