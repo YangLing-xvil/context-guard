@@ -135,3 +135,86 @@ class TurnTests(unittest.TestCase):
                       dict(验收="a\nb"),dict(规则="甲"*101),dict(版本="old")]:
             self.call("rule",dict(self.sample_rule(),**patch),fail=True)
         self.assertEqual(self.call("turn","日结库存"),{})
+
+    def test_project_history_is_scoped_and_separate_from_rules(self):
+        import hashlib
+        def key(s):
+            return hashlib.sha256(s.encode()).hexdigest()[:24]
+        scope=key(os.path.normcase(str((self.base/"A").resolve())))
+        owner=key("first-thread")
+        self.call("save",dict(目标="库存核实",决定="先核对日期"))
+        self.call("card",dict(目标="仓储日期",包="数据",状态="已确认",内容="以入库日为准"))
+        folder=self.home/"context-guard/session-books"/scope
+        folder.parent.mkdir(mode=0o700)
+        folder.mkdir(mode=0o700)
+        path=folder/(owner+".json")
+        doc=dict(scope=scope,session=owner,label="仓库",chapters=[
+            dict(fields={"目标":"仓储日期的显示和重置","更正":"标签统一使用八位日期"},refs=[2,3],dates=["2026-11-07"]),
+            dict(fields={"目标":"跳过的第 42 项","例外":"没有合适样本"},refs=[4],dates=["2026-11-08"])])
+        path.write_text(json.dumps(doc))
+        path.chmod(0o600)
+        name="同项目会话历史，仅供核对，以现行规则为准"
+        query="仓储日期如何重置"
+        for sid in ("first-thread","second-thread"):
+            result=self.call("turn",query,sid)
+            self.assertEqual(result[name][0]["要点"]["更正"],"标签统一使用八位日期")
+            self.assertEqual(result["相关记录"][0]["内容"],"以入库日为准")
+            self.assertEqual("本会话记忆" in result,sid=="first-thread")
+            self.assertEqual(self.call("turn","请问第42项",sid)[name][0]["要点"]["例外"],"没有合适样本")
+            self.assertNotIn(name,self.call("turn",query,sid,project="B"))
+            for q in ("继续","无痕 "+query,"天气怎么样"):
+                self.assertNotIn(name,self.call("turn",q,sid))
+        doc["scope"]=key("other")
+        path.write_text(json.dumps(doc))
+        self.assertNotIn(name,self.call("turn",query))
+        path.write_text("bad json")
+        result=self.call("turn",query)
+        self.assertNotIn(name,result)
+        self.assertEqual(result["相关记录"][0]["内容"],"以入库日为准")
+
+    def test_progress_requires_progress_question(self):
+        self.call("save",dict(目标="库存核实",下一步="核对数量"))
+        self.assertIn("核对数量",str(self.call("turn","现在进度怎么样？","second-thread")))
+        self.assertNotIn("核对数量",str(self.call("turn","今天天气怎么样","second-thread")))
+
+    def test_followup_is_scoped_and_expires_after_topic_change(self):
+        self.call("rule",self.sample_rule())
+        for mode in ("pulse","hook"):
+            def ask(q,sid):
+                if mode=="pulse":
+                    return self.call(mode,{"主题":q},sid).get("memory",{})
+                result=self.call(mode,dict(session_id=sid,hook_event_name="UserPromptSubmit",
+                           prompt=q,cwd=str(self.base/"A"),turn_id="sample"),sid)
+                ctx=result.get("hookSpecificOutput",{}).get("additionalContext","")
+                return json.loads(ctx.split("\n",1)[1]) if ctx else {}
+            sid="sample-"+mode
+            self.assertIn("规则版本",ask("日结库存",sid))
+            self.assertNotIn("规则版本",ask("刚才那个呢","different-"+mode))
+            self.assertIn("指代依据",ask("刚才那个呢",sid))
+            ask("天气怎么样",sid)
+            self.assertNotIn("指代依据",ask("刚才那个呢",sid))
+
+    def test_ranked_data_not_taken_as_topic(self):
+        self.call("rule",self.sample_rule())
+        self.call("rule",dict(self.sample_rule(),目标="文档访问统计",别名=["访问排行"]))
+        sid="list-example"
+        q="访问排行\n"+"\n".join(f"{i}. 日结库存 {i}次" for i in range(1,12))+"\n按什么统计？"
+        event=dict(session_id=sid,hook_event_name="UserPromptSubmit",cwd=str(self.base/"A"),
+                   prompt=q,turn_id="sample")
+        result=self.call("hook",event,sid)["hookSpecificOutput"]["additionalContext"]
+        self.assertIn("文档访问统计",result)
+        self.assertNotIn("日结库存",result)
+
+    def test_dated_formula_is_qualified_only_with_unique_same_project_rule(self):
+        field="按日期适用的规则，不能直接套用通用公式"
+        base=dict(self.sample_rule(),目标="仓储费清单",规则="入库费率＝总金额的5%。",别名=["核算仓储"])
+        later=dict(self.sample_rule(),目标="指定仓库入库费率",规则="2026年11月1日起按2%计算。",别名=["指定仓库"])
+        self.call("rule",base)
+        self.call("rule",later,project="B")
+        self.assertNotIn(field,self.call("turn","仓储费清单"))
+        self.call("rule",later)
+        self.call("save",dict(目标="核对仓储进度",已验证="数量相符"))
+        for sid in ("first-thread","second-thread"):
+            self.assertEqual(self.call("turn","仓储费清单",sid)[field]["规则"],later["规则"])
+        self.call("rule",dict(later,目标="其他仓库入库费率",别名=["其他仓库"]))
+        self.assertNotIn(field,self.call("turn","仓储费清单"))

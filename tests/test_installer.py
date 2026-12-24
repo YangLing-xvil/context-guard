@@ -76,7 +76,7 @@ class Installer(unittest.TestCase):
         runpy.run_path(str(ROOT / "installer/package.py"))["package"](regen)
         self.assertEqual(regen.read_bytes(), ZIP.read_bytes())
         with zipfile.ZipFile(ZIP) as zf:
-            self.assertEqual(len(zf.infolist()), 13)
+            self.assertEqual(len(zf.infolist()), 20)
             self.assertTrue(zf.getinfo("Context-Guard/Start-Mac.command").external_attr >> 16 & 0o100)
             self.assertIsNone(zf.testzip())
 
@@ -103,7 +103,7 @@ class Installer(unittest.TestCase):
         self.assertIn("安装完成", out)
         self.assertIn("$context-organize", out)
         skill = self.home/"skills/context-organize"
-        for name in ("SKILL.md","agents/openai.yaml","scripts/organize.py"):
+        for name in ("SKILL.md","agents/openai.yaml","scripts/organize.py", "scripts/sessions.py"):
             self.assertEqual((skill/name).read_bytes(),
                              (self.unpack/"support/context-organize"/name).read_bytes())
         self.assertIn("/hooks", out)

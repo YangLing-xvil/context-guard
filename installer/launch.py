@@ -143,12 +143,12 @@ def review(g, cli, interactive):
             subprocess.run([str(cli)], cwd=Path.home(), check=False)
 
 
-def companion(g, install=False):
+def companion(g, install=False, source=None):
     """Keep the optional manual entry independent from hooks and user overrides."""
-    source = Path(__file__).resolve().parent / "context-organize"
+    source = source or Path(__file__).resolve().parent / "context-organize"
     parent = g.HOME / "skills"
     target = parent / "context-organize"
-    names = ("SKILL.md", "agents/openai.yaml", "scripts/organize.py")
+    names = ("SKILL.md", "agents/openai.yaml", "scripts/organize.py", "scripts/sessions.py")
     if g.linked(parent) or g.linked(target):
         return "技能目录含链接，已跳过整理本会话。"
     if not target.exists() and not install:
@@ -159,7 +159,30 @@ def companion(g, install=False):
         if g.linked(source) or g.linked(path.parent) or g.linked(path) or not path.is_file():
             raise ValueError("整理本会话组件不完整，请重新解压安装包")
         data[name] = path.read_bytes()
-    if not target.exists():
+    # Only migrate the exact, unmodified 2.5 companion. Preserve custom skills.
+    import hashlib
+    previous = {
+        "SKILL.md": "01053ae07d1f865db1c11c5c9e50ddcedf0ff078af2d78b38a2e2374ed8aa51c",
+        "agents/openai.yaml": "4246f50668c0e7c84f74b3868423eea7380ad54497c98541d2f0684120dba56d",
+        "scripts/organize.py": "76f6b2ddc1707f85778436ca809120bdd3c6aed3a94f084382f9bbd5d2de068d",
+    }
+
+    def pristine():
+        if not target.is_dir() or g.linked(target):
+            return False
+        expected = set(previous) | {"agents", "scripts"}
+        for folder in (target, target/"agents", target/"scripts"):
+            if g.linked(folder) or not folder.is_dir():
+                return False
+            for entry in folder.iterdir():
+                if g.linked(entry) or entry.relative_to(target).as_posix() not in expected:
+                    return False
+        return all((target/name).is_file() and
+                   hashlib.sha256((target/name).read_bytes()).hexdigest()==digest
+                   for name, digest in previous.items())
+
+    upgrade = install and pristine()
+    if not target.exists() or upgrade:
         parent.mkdir(mode=0o700, exist_ok=True)
         with tempfile.TemporaryDirectory(prefix=".cg-stage-", dir=parent) as temp:
             staged = Path(temp) / target.name
@@ -167,9 +190,23 @@ def companion(g, install=False):
                 path = staged / name
                 path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
                 path.write_bytes(body)
-            if g.linked(target) or target.exists():
-                raise ValueError("同名技能已出现，请重新检查")
-            staged.rename(target)
+            if upgrade:
+                backup = Path(tempfile.mkdtemp(prefix="backup-organize-", dir=g.private(g.APP))) / target.name
+                if not pristine():
+                    raise ValueError("安装过程中旧版内容已变化")
+                target.rename(backup)
+                try:
+                    if target.exists() or g.linked(target):
+                        raise ValueError("同名技能已出现，请重新检查")
+                    staged.rename(target)
+                except BaseException:
+                    if not target.exists() and not g.linked(target):
+                        backup.rename(target)
+                    raise
+            else:
+                if g.linked(target) or target.exists():
+                    raise ValueError("同名技能已出现，请重新检查")
+                staged.rename(target)
     for name, body in data.items():
         path = target / name
         if (g.linked(path.parent) or g.linked(path) or not path.is_file()

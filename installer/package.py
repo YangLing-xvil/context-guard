@@ -17,8 +17,12 @@ def package(dest=OUTPUT):
              "support/context-guard/SKILL.md": "SKILL.md",
              "Memory-Center.command": "installer/Memory-Center.command",
              "Memory-Center.cmd": "installer/Memory-Center.cmd",
+             "Reader.command": "installer/Reader.command",
+             "Reader.cmd": "installer/Reader.cmd",
              "support/guard.py": "guard.py"}
-    for name in ("SKILL.md", "agents/openai.yaml", "scripts/organize.py"):
+    for name in ("space.py", "index.html", "app.js", "style.css"):
+        files["support/reader/" + name] = "reader/" + name
+    for name in ("SKILL.md", "agents/openai.yaml", "scripts/organize.py", "scripts/sessions.py"):
         files["support/context-organize/" + name] = "skills/context-organize/" + name
     dest.parent.mkdir(exist_ok=True)
     with ZipFile(dest, "w") as archive:

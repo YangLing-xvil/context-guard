@@ -1,4 +1,4 @@
 interface:
-  display_name: "整理本会话"
-  short_description: "立即整理当前会话里已确认的规则、进度和待办，合并到本机项目知识库"
+  display_name: "整理本会话与老会话"
+  short_description: "从本机回溯原会话，按项目整理决定、更正、依据和待办"
   default_prompt: "用 $context-organize 立即整理本会话，核对后保存有效记忆。"

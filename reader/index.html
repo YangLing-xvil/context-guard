@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="zh-CN">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>本地记忆空间</title><style>/*style.css*/</style></head>
+<body>
+<div id="frame">
+<aside id="side">
+<div class="brand"><svg viewBox="0 0 40 40" width="38" height="38" aria-hidden="true"><rect x="1" y="1" width="38" height="38" rx="11" fill="#3854d5"/><path d="m9 14 11-6 11 6-11 6z" fill="white"/><path d="m9 18 11 6 11-6v4l-11 6-11-6z" fill="#becaff"/><path d="m9 25 11 6 11-6v3l-11 6-11-6z" fill="white"/></svg><div>记忆空间<small>本机知识库</small></div></div>
+<nav id="nav"></nav>
+<div class="navtitle">我的项目 <span id="projectCount"></span></div><nav id="projects"></nav>
+<div class="sidefooter" id="sidefooter"></div>
+</aside>
+<main>
+<header><button id="menu" title="显示导航">☰</button><div id="crumb"></div>
+<div id="find"><span id="lens"></span><input id="search" type="search" autocomplete="off" placeholder="搜索表名、操作或直接输入问题" aria-label="搜索全部记忆"><kbd>⌘ K</kbd></div>
+<button id="refresh" title="重新读取本机资料">刷新</button><button id="help">使用说明</button><button id="close">关闭</button></header>
+<div id="warning" role="status"></div><div id="body"><p class="muted">正在核对本机记忆…</p></div>
+</main>
+</div>
+<dialog id="modal"><form id="form">
+<div class="dialogtop"><h2 id="action"></h2><button type="button" class="mini" id="cancel" aria-label="取消">×</button></div>
+<div id="info"></div><div id="inputs"></div><p class="error" role="alert" id="err"></p>
+<div class="buttons end"><button type="button" id="back">取消</button><button class="primary" id="confirm">保存</button></div>
+</form></dialog>
+<dialog id="photo" aria-labelledby="caption"><div class="dialogtop"><h3 id="caption"></h3><button id="zoom">原始大小</button><button id="dismiss">关闭图稿</button></div>
+<p id="imageNote"></p><div id="canvasArea"></div></dialog>
+<div id="toast" role="status" hidden></div>
+<script>/*app.js*/</script></body></html>
