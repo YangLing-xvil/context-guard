@@ -2383,7 +2383,8 @@ def main():
     if not WINDOWS:
         os.umask(0o077)
     for stream in (sys.stdin, sys.stdout, sys.stderr):
-        if stream is not None and not stream.isatty():
+        # On Windows, even NUL may report isatty() with a legacy code page.
+        if stream is not None and (not stream.isatty() or (WINDOWS and stream is not sys.stdin)):
             stream.reconfigure(encoding="utf-8")
     if WINDOWS and sys.version_info < (3, 13):
         print("Windows 原生版需要 Python 3.13+ 以创建私有目录。", file=sys.stderr)
@@ -2412,7 +2413,7 @@ def main():
     thread.add_argument("--topic",default="")
     modes.add_parser("receipt",help="核对自动续接的摘要回执")
     modes.add_parser("_compact").add_argument("nonce")
-    modes.add_parser("compact-first",help="95% 核对后尝试本机原会话压缩").add_argument("setting",choices=("on","off"))
+    modes.add_parser("compact-first",help="95%% 核对后尝试本机原会话压缩").add_argument("setting",choices=("on","off"))
     setting=modes.add_parser("rollover",help="在确认达到窗口上限时自动续接")
     setting.add_argument("setting",choices=("on","off"))
     add_v2_commands(modes)

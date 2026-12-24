@@ -49,6 +49,21 @@ class Installer(unittest.TestCase):
             self.assertTrue(zf.getinfo("Context-Guard/Start-Mac.command").external_attr >> 16 & 0o100)
             self.assertIsNone(zf.testzip())
 
+    def test_install_with_discarded_output(self):
+        env = dict(os.environ, CODEX_HOME=str(self.home), CONTEXT_GUARD_NO_UI="1")
+        subprocess.check_call([sys.executable, "-I", str(self.unpack/"support/guard.py"), "install"],
+                              env=env, stdout=subprocess.DEVNULL, timeout=30)
+        self.assertTrue(self.hooks.is_file())
+        self.assertFalse((self.home/"skills/context-organize").exists())
+
+    def test_packaged_help_renders_percent(self):
+        output = subprocess.check_output(
+            [sys.executable, "-I", str(self.unpack/"support/guard.py"), "--help"],
+            env=dict(os.environ, CODEX_HOME=str(self.home), PYTHONUTF8="1"),
+            encoding="utf-8", timeout=30)
+        self.assertIn("95% 核对后", " ".join(output.split()))
+        self.assertFalse(list(self.home.iterdir()))
+
     def test_install_check_and_disable(self):
         foreign = {"hooks": [{"type": "command", "command": "echo independent"}]}
         self.agents.write_bytes(b"# user data\n")
@@ -101,9 +116,11 @@ class Installer(unittest.TestCase):
     def test_add_companion_to_existing_engine_and_preserve_customization(self):
         env = dict(os.environ, CODEX_HOME=str(self.home), CODEX_THREAD_ID="demo-existing-skill",
                    CONTEXT_GUARD_NO_UI="1", PYTHONUTF8="1")
-        subprocess.check_call([sys.executable, "-I", str(self.unpack/"support/guard.py"), "install"],
-                              env=env, stdout=subprocess.DEVNULL)
+        # Recreate an engine-only install with the launcher's interpreter.
+        # CI's test runner can use a different Python path in hook commands.
+        self.start("1\n")
         skill = self.home/"skills/context-organize"
+        skill.rename(self.base/"saved-companion")
         original = self.hooks.read_bytes()
         self.start(check=True)
         self.assertFalse(skill.exists())
