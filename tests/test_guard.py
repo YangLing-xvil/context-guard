@@ -273,6 +273,67 @@ class GuardTests(unittest.TestCase):
         self.assertEqual([x["内容"] for x in result["items"]], ["回读后比对"])
         self.cli("learn", body=dict(entry, 经验="a@example.invalid"), fail=True)
 
+    def test_preferences_cross_project_but_no_project_leak(self):
+        self.cli("learn", body={"主题":"习惯·说明","经验":"先列结论"})
+        self.cli("learn", body={"主题":"测试记录","经验":"仅在搜索时出现"})
+        self.cli("save", body=SUMMARY)
+        other = self.repo.parent/"other"
+        other.mkdir()
+        event = dict(hook_event_name="UserPromptSubmit",session_id="another-user",cwd=str(other),
+                     turn_id="one",prompt="继续")
+        out=self.cli("hook",body=event,sid="another-user",cwd=other)
+        text=out["hookSpecificOutput"]["additionalContext"]
+        self.assertIn("先列结论",text)
+        self.assertNotIn("仅在搜索",text)
+        self.assertNotIn("库存",text)
+        self.assertFalse(self.cli("hook",body=dict(event,turn_id="two"),sid="another-user",cwd=other))
+        self.assertFalse(self.cli("find","库存",cwd=other)["当前项目"])
+        self.assertEqual(len(self.cli("find","搜索",cwd=other)["全局"]),1)
+        self.assertFalse(self.cli("hook",body=dict(event,turn_id="three",prompt="继续"),sid="another-user",cwd=self.repo))
+        self.cli("hook",body=dict(event,hook_event_name="PostCompact"),sid="another-user",cwd=other)
+        out=self.cli("hook",body=dict(event,turn_id="four"),sid="another-user",cwd=other)
+        self.assertIn("先列结论",out["hookSpecificOutput"]["additionalContext"])
+
+    def test_resume_and_conflict(self):
+        self.cli("save",body=SUMMARY)
+        self.cli("save",body=dict(SUMMARY,已验证="数量不同"),sid="test-variant")
+        result=self.cli("brief",body=None)
+        event=dict(hook_event_name="UserPromptSubmit",session_id="new-session",cwd=str(self.repo),
+                   turn_id="two",prompt="继续")
+        text=self.cli("hook",body=event,sid="new-session")["hookSpecificOutput"]["additionalContext"]
+        self.assertIn("复核异常行",text)
+        self.assertIn("不同版本",text)
+        self.assertNotIn("总数一致",text)
+        self.assertTrue(self.cli("find","数量")["当前项目"][0]["需核对"])
+        self.cli("save",body={"目标":"项目二","下一步":"检查另一个项目"},sid="new-other")
+        text=self.cli("hook",body=dict(event,turn_id="three"),sid="new-session")["hookSpecificOutput"]["additionalContext"]
+        self.assertIn("候选目标",text)
+        self.assertNotIn("复核异常行",text)
+        self.assertNotIn("检查另一个项目",text)
+        self.assertFalse(self.hook("UserPromptSubmit",turn_id="none",prompt="今天的天气"))
+
+    def test_resume_opt_out_and_meter(self):
+        self.cli("learn",body={"主题":"习惯·格式","经验":"生成表格"})
+        self.assertFalse(self.hook("UserPromptSubmit",turn_id="skip",prompt="本次不要用历史记忆"))
+        self.cli("meter","--id","last","--result","9999")
+        out=self.hook("UserPromptSubmit",turn_id="next",prompt="文"*10010)
+        self.assertIn("生成表格",out["hookSpecificOutput"]["additionalContext"])
+        self.assertNotIn("生成表格",out["systemMessage"])
+        self.assertIn("10,000",out["systemMessage"])
+        self.assertNotIn("生成表格",next(self.app.rglob("state.json")).read_text())
+
+    def test_linked_private_project(self):
+        scope=self.cli("save",body=SUMMARY)["knowledge"]["project"]
+        p=self.app/"records"/"knowledge"
+        target=self.repo.parent/"private"
+        p.rename(target)
+        (self.app/"linked-projects.json").write_text(json.dumps({scope:str(target)}))
+        self.assertEqual(len(self.cli("find","库存")["当前项目"]),2)
+        self.cli("save",body=dict(SUMMARY,下一步="新进度"))
+        self.assertIn("新进度",self.cli("find","新进度")["当前项目"][0]["内容"])
+        self.assertFalse(p.exists())
+
+
     def test_keep_goals_retire_actions_and_filter(self):
         first = dict(SUMMARY, 约束="保持小写", 待核实="核对批次")
         self.cli("save", body=first)
