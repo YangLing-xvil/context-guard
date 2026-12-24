@@ -31,7 +31,7 @@ class GuardTests(unittest.TestCase):
         self.app = self.home / "context-guard"
 
     def cli(self, *args, body=None, sid=SID, cwd=None, fail=False, program=SRC):
-        env = dict(os.environ, CODEX_HOME=str(self.home), CODEX_THREAD_ID=sid,
+        env = dict(os.environ, CONTEXT_GUARD_NO_UI="1", CODEX_HOME=str(self.home), CODEX_THREAD_ID=sid,
                    CODEX_SESSION_ID="", TMPDIR=str(self.home.parent))
         result = subprocess.run(
             [sys.executable, "-I", str(program), *args], input=json.dumps(body),
@@ -538,7 +538,7 @@ class GuardTests(unittest.TestCase):
                        transcript_path=str(self.log), cwd=str(self.repo))
         result = subprocess.run(command, input=json.dumps(payload), shell=True,
                                 cwd=self.repo, capture_output=True, encoding="utf-8",
-                                env=dict(os.environ, CODEX_HOME=str(self.home)), timeout=20)
+                                env=dict(os.environ, CONTEXT_GUARD_NO_UI="1", CODEX_HOME=str(self.home)), timeout=20)
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn("76%", json.loads(result.stdout)["systemMessage"])
 

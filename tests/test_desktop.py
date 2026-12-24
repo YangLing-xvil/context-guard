@@ -97,10 +97,16 @@ class Desktop(unittest.TestCase):
             self.c.call("resume", dict(key=self.key))
         self.assertFalse(list(self.d.ticket_root(self.g).glob("*.json")))
 
-    @unittest.skipIf(os.name == "nt", "Mac launcher is a POSIX shell script")
     def test_launcher_has_no_summary_and_quotes_project(self):
         d = self.d
         code = self.issue()
+        if os.name == "nt":
+            with patch.object(d, "codex_binary", return_value="codex.exe"), patch.object(d.subprocess, "Popen") as start:
+                d.start_terminal(self.g, code)
+                self.assertEqual(start.call_args.args[0], ["codex.exe", "-C", str(self.cwd), d.PREFIX+code+d.SUFFIX])
+                self.assertNotIn("CODEX_THREAD_ID", start.call_args.kwargs["env"])
+                self.assertEqual(start.call_args.kwargs["creationflags"], subprocess.CREATE_NEW_CONSOLE)
+            return
         with patch.object(d.sys, "platform", "darwin"), patch.object(d, "codex_binary", return_value="/bin/echo"), \
                 patch.object(d.subprocess, "run") as start:
             d.start_terminal(self.g, code)
@@ -109,6 +115,22 @@ class Desktop(unittest.TestCase):
         self.assertNotIn("核实第二轮", command.read_text("utf8"))
         self.assertEqual(subprocess.check_output(["/bin/sh", str(command)], encoding="utf-8").strip(),
                          "-C "+str(self.cwd)+" "+d.PREFIX+code+d.SUFFIX)
+
+    def test_desktop_disabled_preserves_text(self):
+        g = self.g
+        g.usage = lambda *a: ((950, 1000, "latest"), "", "sample")
+        with patch.object(self.d, "desktop_available", return_value=True), patch.object(subprocess, "Popen") as start:
+            result = g.run("check", {})
+            self.assertEqual(result["alert"], 95)
+            self.assertFalse(result["popup_started"])
+            start.assert_not_called()
+
+    def test_mac_button_mapping(self):
+        for i, choice in enumerate(("dismiss", "memory", "organize", "resume")):
+            with patch.object(subprocess, "run", return_value=SimpleNamespace(stdout=str(i))) as runner:
+                result = self.d.prompt_mac("示例", "模拟项目", 95, True, True)
+                self.assertEqual(result, choice)
+                self.assertNotIn("模拟项目", runner.call_args.kwargs["input"])
 
     def test_markers_before_alert_reset_and_unknown(self):
         g = self.g
