@@ -13,6 +13,10 @@ def package(dest=OUTPUT):
              "使用说明.txt": "installer/使用说明.txt",
              "support/launch.py": "installer/launch.py",
              "support/desk.py": "desk.py",
+             "support/hub.py": "hub.py",
+             "support/context-guard/SKILL.md": "SKILL.md",
+             "Memory-Center.command": "installer/Memory-Center.command",
+             "Memory-Center.cmd": "installer/Memory-Center.cmd",
              "support/guard.py": "guard.py"}
     for name in ("SKILL.md", "agents/openai.yaml", "scripts/organize.py"):
         files["support/context-organize/" + name] = "skills/context-organize/" + name

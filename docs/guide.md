@@ -1,9 +1,13 @@
-# Context Guard 2.4.1 使用手册
+# Context Guard 2.5.0 使用手册
 
 **初次使用可直接[下载安装包](https://github.com/YangLing-xvil/context-guard/raw/main/downloads/Context-Guard.zip)。** 解压后 Windows 双击 `Start-Windows.cmd`，Mac 双击 `Start-Mac.command`。Linux 在解压目录运行 `sh Start-Mac.command`。下文涉及 `guard.py` 的命令适用于源码目录，安装包内该文件位于 `support` 子目录。
 
 
 [返回首页](../README.md) · [多端安装与交接](devices.md) · [安装](#安装前准备) · [读数](#怎样读懂用量) · [备份与恢复](#备份与恢复) · [升级](#从早期版本升级) · [故障排查](#故障排查) · [卸载](#停用和卸载)
+
+## 独立记忆中心
+
+安装或更新选 **1**，下次双击桌面「记忆中心」或从启动菜单选 **4**。没有桌面入口时，可以运行安装包内 `Memory-Center.command` 或 `Memory-Center.cmd`。[打开、查找、修改及恢复](memory.md#打开记忆中心)。
 
 ## 安装前准备
 
@@ -204,7 +208,7 @@ macOS / Linux 默认使用 `~/.codex`，Windows 使用 `%USERPROFILE%\.codex`。
 
 ## 从早期版本升级
 
-### 从 2.3.x 或 2.4.0 升级到 2.4.1
+### 从 2.3.x 或 2.4.x 升级到 2.5.0
 
 1. 下载[完整 ZIP](https://github.com/YangLing-xvil/context-guard/raw/main/downloads/Context-Guard.zip)，解压到新目录。使用原来的 Codex 用户目录，保留已有记忆和知识库。无需先卸载。
 2. 按本页开头的系统说明启动，选 **1**。安装器会更新程序和默认规则，并安装 `$context-organize`。只运行源码中的 `guard.py install` 不会安装这个手动入口。
@@ -226,7 +230,7 @@ $cgHome = if ($env:CODEX_HOME) { $env:CODEX_HOME } else { Join-Path $HOME '.code
 py -3.13 -I (Join-Path $cgHome 'context-guard/guard.py') doctor
 ```
 
-核对 `version` 为 `2.4.1`，`program_matches`、`instructions_match`、`nonblocking_hooks` 均为 `true`，`registered` 下五项均为 `1`。登记数量只能说明配置已写入，实际启用情况还要看客户端的 Active 列。`compact_first` 和 `auto_rollover` 是独立开关，关闭也能在原会话整理。详见[上限保护与交接验证](memory.md#自动交接的开关与验证)。
+核对 `version` 为 `2.5.0`，`program_matches`、`instructions_match`、`project_hub`、`nonblocking_hooks` 均为 `true`，`registered` 下五项均为 `1`。登记数量只能说明配置已写入，实际启用情况还要看客户端的 Active 列。`compact_first` 和 `auto_rollover` 是独立开关，关闭也能在原会话整理。详见[上限保护与交接验证](memory.md#自动交接的开关与验证)。
 
 ### 迁移更早的 1.x 摘要
 

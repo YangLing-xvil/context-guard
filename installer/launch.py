@@ -178,6 +178,63 @@ def companion(g, install=False):
     return "整理本会话已安装。可在原对话输入 $context-organize。"
 
 
+def library_install(g, desktop=None):
+    """Install only our own known skill versions and desktop entry."""
+    import hashlib
+    source=Path(__file__).resolve().parent
+    root=g.HOME/"skills"
+    target=root/"context-guard"
+    filename=target/"SKILL.md"
+    if g.linked(root) or g.linked(target) or g.linked(filename):
+        raise ValueError("技能位置包含链接，已跳过。")
+    raw=source/"context-guard"/"SKILL.md"
+    if not raw.exists():
+        raw=source.parent/"SKILL.md"
+    content=raw.read_text(encoding="utf-8")
+    if not content.startswith("---\nname: context-guard\n") or g.VERSION not in content:
+        raise ValueError("技能版本与程序不一致。")
+    previous=g.contents(filename)
+    known={"1fb83e08507ba6653423f703b2c5f4b7f775ed88251aac2d70d230e96e91abc8"}
+    if previous and previous!=content and hashlib.sha256(previous.encode()).hexdigest() not in known:
+        print("保留自定义 context-guard 技能，未覆盖。")
+    elif previous!=content:
+        target.mkdir(mode=0o700,parents=True,exist_ok=True)
+        if previous is not None:
+            backup=Path(tempfile.mkdtemp(prefix="backup-skill-",dir=g.APP))
+            g.atomic(backup/"SKILL.md",previous)
+        if g.contents(filename)!=previous:
+            raise ValueError("全局技能刚刚改变，未覆盖。")
+        g.atomic(filename,content)
+        if g.contents(filename)!=content:
+            raise ValueError("全局技能未能回读。")
+        print("已核对全局 context-guard 技能。")
+    if desktop is None:
+        if g.HOME!=(Path.home()/".codex").absolute():
+            print("自定义目录可使用包内 Memory-Center 启动文件。")
+            return
+        desktop=Path.home()/"Desktop"
+    if not desktop.is_dir() or g.linked(desktop):
+        print("桌面目录不可用，请使用包内 Memory-Center 启动文件。")
+        return
+    suffix=".cmd" if g.WINDOWS else ".command"
+    shortcut=desktop/("记忆中心"+suffix)
+    template=(source/("Memory-Center"+suffix)).read_text(encoding="utf-8")
+    if g.WINDOWS:
+        template=template.replace("\n","\r\n")
+    if g.linked(shortcut) or shortcut.exists():
+        if not g.linked(shortcut) and shortcut.is_file() and shortcut.read_bytes()==template.encode():
+            print("桌面入口已安装。")
+        else:
+            print("桌面存在同名文件，未覆盖。请使用包内 Memory-Center。")
+        return
+    with shortcut.open("xb") as stream:
+        stream.write(template.encode())
+    if not g.WINDOWS:
+        shortcut.chmod(0o700)
+    print("桌面入口已安装。双击「记忆中心」即可查看所有项目。")
+
+
+
 def run(g, action=None):
     print("\n  Context Guard   " + g.VERSION + "\n")
     if not g.HOME.is_dir():
@@ -199,12 +256,14 @@ def run(g, action=None):
         if not ready:
             print("安装会写入程序、默认规则和 5 项事件。变更前会备份已有文件。")
         if ready:
-            print("  4  查看记忆    5  整理知识库    6  续接新会话")
+            print("  4  独立记忆中心    5  整理知识库    6  续接新会话")
         print("选 1 同时安装整理本会话，保留已有的同名自定义技能。")
         default = "2" if ready else "1"
         print("\n  1  安装或更新    2  检查状态    3  停用    Q  退出")
         choice = input("直接回车" + ("检查状态" if ready else "安装") + "，或输入选项  ").strip().lower()
-        if ready and choice in ("4","5","6"):
+        if ready and choice=="4":
+            return subprocess.call([sys.executable,"-I",str(g.PROGRAM),"center"])
+        if ready and choice in ("5","6"):
             directory = input("输入项目文件夹路径，直接回车使用当前目录  ").strip()
             if directory and os.name!="nt":
                 import shlex
@@ -250,6 +309,11 @@ def run(g, action=None):
         print("尚未就绪。重新打开本程序并选 1 安装或修复。")
         return 2
     print(companion(g, install=action == "install"))
+    if action=="install":
+        try:
+            library_install(g)
+        except (ValueError,OSError) as exc:
+            print("请核对全局技能或桌面写入权限，仍可用包内 Memory-Center。",type(exc).__name__)
     review(g, find_cli(), interactive)
     return 0
 

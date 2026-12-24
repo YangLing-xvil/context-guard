@@ -62,6 +62,9 @@ python3 -I guard.py doctor
 
 | 命令 | 用途 | 是否需要会话标识 |
 | --- | --- | --- |
+| `python3 -I guard.py center` | 独立记忆中心，跨项目搜索及管理 | 否 |
+| `python3 -I guard.py center --manual` | 打印本机临时入口，保持终端运行 | 否 |
+| `python3 -I guard.py center --section summary` | 从原项目核对摘要并续接 | 否 |
 | `python3 -I guard.py demo` | 演示用量阈值和摘要回读 | 否 |
 | `python3 -I guard.py doctor` | 查看版本、程序、指令和事件注册状态 | 否 |
 | `python3 -I guard.py status` | 查看用量、备份与 `review_due` 待整理状态，不消耗提醒 | 是 |

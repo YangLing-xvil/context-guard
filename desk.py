@@ -12,7 +12,7 @@ import sys
 import time
 from types import SimpleNamespace
 
-VERSION = "2.4.1"
+VERSION = "2.5.0"
 PREFIX = "Context Guard 本地续接 "
 SUFFIX = "。仅核对已筛选的进度，回复目标和下一步，不执行操作，不沿用旧授权。"
 TICKET_LIFE = 600
@@ -344,7 +344,7 @@ def server_for(control):
             pass
 
         def reply(self,status,obj=None):
-            body=PAGE.encode() if obj is None else json.dumps(obj,ensure_ascii=False).encode()
+            body=getattr(control,"page",PAGE).encode() if obj is None else json.dumps(obj,ensure_ascii=False).encode()
             self.send_response(status)
             self.send_header("Content-Type",("text/html" if obj is None else "application/json")+"; charset=utf-8")
             self.send_header("Content-Length",str(len(body)))
@@ -394,13 +394,18 @@ def server_for(control):
 
 
 def serve(g,folder,section="summary",code=None,manual=False):
-    control=Controller(g,folder,section,code)
+    control=(g.hub().Hub(g,folder) if section in ("hub","memory") and not code
+             else Controller(g,folder,section,code))
     server,url=server_for(control)
     with server:
         if manual:
             print(url,flush=True)
         elif sys.platform=="darwin":
-            subprocess.run(["/usr/bin/open",url],check=True,timeout=10)
+            try:
+                subprocess.run(["/usr/bin/open",url],check=True,timeout=10,stderr=subprocess.DEVNULL)
+            except (OSError,subprocess.SubprocessError):
+                print("请在本机浏览器打开下方私有地址。请勿转发。",flush=True)
+                print(url,flush=True)
         else:
             import webbrowser
             if not webbrowser.open(url):
