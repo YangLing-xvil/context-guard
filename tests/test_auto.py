@@ -45,29 +45,51 @@ class Auto(unittest.TestCase):
         self.assertNotIn("receipt_shown",self.g.load(self.f/"state.json"))
         self.assertEqual(self.cli("pulse",{})["memory"]["本会话记忆"],self.note)
 
-    def test_failure_only_once_on_repeated_stop_and_repair(self):
+    def test_repeated_stop_never_opens_a_review_dialog(self):
         self.sample(850)
         with patch.object(self.d,"spawn_alert",return_value=True) as spawn:
             stop=self.event(last_assistant_message="完成本轮")
-            self.assertEqual(self.g.run("hook",stop)["decision"],"block")
+            self.assertEqual(self.g.run("hook",stop),{})
             self.assertFalse(self.g.run("hook",stop))
             for _ in range(3):
                 self.assertFalse(self.g.run("hook",dict(stop,stop_hook_active=True)))
             self.sample(960)
             self.g.run("hook",dict(stop,stop_hook_active=True))
-            spawn.assert_called_once()
-            self.assertTrue(self.g.load(self.f/"state.json")["popup"]["failed"])
+            spawn.assert_not_called()
+            self.assertTrue(self.g.load(self.f/"state.json")["review_requested"])
             self.assertTrue(self.g.run("reviewed",{})["verified"])
             self.assertNotIn("popup",self.g.load(self.f/"state.json"))
             self.assertFalse(self.g.run("hook",dict(stop,stop_hook_active=True)))
 
-    def test_auto_stop_satisfied_by_save(self):
-        for i in range(5):
+    def test_tools_do_not_create_work_or_block_stop(self):
+        for i in range(20):
             message=self.g.run("hook",self.event("PostToolUse",tool_use_id=str(i),tool_response="好"))
-        self.assertIn("静默补整理",str(message))
-        self.assertEqual(self.g.run("hook",self.event())["decision"],"block")
+            self.assertEqual(message,{})
+        self.assertFalse(self.cli("status",{})["review_due"])
+        self.assertEqual(self.g.run("hook",self.event()),{})
         self.assertTrue(self.cli("save",self.note)["verified"])
         self.assertFalse(self.g.run("hook",self.event(stop_hook_active=True)))
+
+    def test_quiet_checkpoint_after_upgrade_preserves_pending_and_recall(self):
+        self.g.atomic(self.f/"state.json",self.g.dump(dict(tool_steps=5,retry_requested=True,
+                        failed=True,review_requested=True)))
+        with patch.object(self.d,"spawn_alert") as spawn:
+            for n in (700,850,950):
+                self.sample(n)
+                event=self.event("PostToolUse",tool_use_id=str(n),tool_response="文"*10300)
+                self.assertEqual(self.g.run("hook",event),{})
+                self.assertEqual(self.g.run("hook",self.event(turn=str(n),last_assistant_message="进度")), {})
+                self.assertEqual(self.g.run("hook",self.event(turn=str(n),stop_hook_active=True)),{})
+            spawn.assert_not_called()
+        status=self.g.run("status",{})
+        self.assertTrue(status["review_due"])
+        self.assertEqual(status["meter"]["pending"],3)
+        resume=self.g.run("hook",self.event("UserPromptSubmit",turn="next",prompt="继续"))
+        self.assertIn("核实第二轮",str(resume))
+        self.assertNotIn("本轮只需",str(resume))
+        result=self.cli("save",dict(self.note,已验证="操作及回读全部完成"))
+        self.assertTrue(result["verified"])
+        self.assertFalse(self.cli("status",{})["review_due"])
 
     def test_pause_including_compaction_and_next_turn(self):
         old=(self.f/"latest.json").read_bytes()
@@ -121,7 +143,7 @@ class Auto(unittest.TestCase):
         state=self.cli("pulse",dict(主题="继续"))
         self.assertTrue(state["review_due"])
         self.assertEqual(state["meter"]["estimated_added"],0)
-        self.assertIn("静默补整理",str(self.cli("hook",self.event("UserPromptSubmit",prompt="继续"))))
+        self.assertIn("核实第二轮",str(self.cli("hook",self.event("UserPromptSubmit",prompt="继续"))))
         self.cli("pulse",dict(无变化=True))
         self.assertFalse(self.cli("pulse",{}).get("review_due"))
 

@@ -1,4 +1,4 @@
-# Context Guard 使用手册
+# Context Guard 2.4.1 使用手册
 
 **初次使用可直接[下载安装包](https://github.com/YangLing-xvil/context-guard/raw/main/downloads/Context-Guard.zip)。** 解压后 Windows 双击 `Start-Windows.cmd`，Mac 双击 `Start-Mac.command`。Linux 在解压目录运行 `sh Start-Mac.command`。下文涉及 `guard.py` 的命令适用于源码目录，安装包内该文件位于 `support` 子目录。
 
@@ -45,7 +45,7 @@ macOS 和 Linux 需要 Python 3.9+，Windows 原生版需要 Python 3.13+。本�
 1. 用 `python3 -I guard.py status` 只读查看计数。以下示例均在有会话标识的进程中运行，Windows 用 `py -3.13`。项目入口与用户级程序可使用不同存储，操作同一任务时请固定入口。
 2. 启用五项事件后，程序按提交的用户文本、工具名与输入输出、最终回复累计新增量。非 ASCII 每个字符约 1 Token，ASCII 每 4 个约 1，按字段向上取整。图片、二进制、隐藏内容、缺少事件标识及被截断的内容可能漏算。估算不等于计费用量。
 3. 没有事件的长任务可用 `python3 -I guard.py meter --id batch-001 --user 80 --assistant 240 --call 120 --result 9700` 补登一批数字。仅输入新增量，每批使用不同编号。仅对最近 128 个标识去重。检测到本周期已收到自动计数事件后，补登会跳过。不要手动重复计入。
-4. `meter.estimated_added` 是本周期增量，`to_next` 是距离下一节点的估算量，`pending` 是未处理节点数。收到 `checkpoint` 或 `pending` 大于零时立即筛选。用 `save` 提交最新摘要并 `read` 核对，无变化才用 `reviewed`。保存失败不确认。Stop 时跨档会在下次提交时继续提示。一次跨多档只整理最新状态。
+4. `meter.estimated_added` 是本周期增量，`to_next` 是距离下一节点的估算量，`pending` 是未处理节点数。收到 `checkpoint` 或 `pending` 大于零时在当前操作核验后筛选。用 `save` 提交最新摘要并 `read` 核对，无变化才用 `reviewed`。保存失败不确认。Stop 时跨档只登记待整理状态，下一轮正常提问时再核对。一次跨多档只整理最新状态。
 5. 真实用量与有基准的估算独立计量。默认 70% 静默，85% 后核对通过才给一次回执，95% 复核交接。压缩后重新计量。估算不得用于自动新开会话。
 
 ### 怎样分档和合并
@@ -203,6 +203,32 @@ macOS / Linux 默认使用 `~/.codex`，Windows 使用 `%USERPROFILE%\.codex`。
 新建记录目录请求私有权限，已有 Windows 目录受原访问控制列表约束。摘要以本地明文 JSON 保存。受限环境不能新建持久目录时会尝试临时目录，`save` 返回实际保存路径。若已有持久目录却无法更新，程序会报告失败，避免把现有记录分散到两个位置。可用存储取决于当前会话的系统权限。
 
 ## 从早期版本升级
+
+### 从 2.3.x 或 2.4.0 升级到 2.4.1
+
+1. 下载[完整 ZIP](https://github.com/YangLing-xvil/context-guard/raw/main/downloads/Context-Guard.zip)，解压到新目录。使用原来的 Codex 用户目录，保留已有记忆和知识库。无需先卸载。
+2. 按本页开头的系统说明启动，选 **1**。安装器会更新程序和默认规则，并安装 `$context-organize`。只运行源码中的 `guard.py install` 不会安装这个手动入口。
+3. 重新打开启动文件，选 **2** 确认版本和配置。打开 Codex 的 `/hooks`，检查五项事件中属于本工具的命令各有一项 Active。只审阅你已核实的命令。已生效的命令无需重复授权。
+4. 回到原项目，必要时重新打开旧会话。可以用 `$context-organize` 整理当前可见的进展，再从启动菜单 **4** 核对。旧反馈仍在历史里，无需重做已完成的操作。
+
+**可选的命令行检查**
+
+macOS / Linux
+
+```sh
+python3 -I "${CODEX_HOME:-$HOME/.codex}/context-guard/guard.py" doctor
+```
+
+Windows PowerShell
+
+```powershell
+$cgHome = if ($env:CODEX_HOME) { $env:CODEX_HOME } else { Join-Path $HOME '.codex' }
+py -3.13 -I (Join-Path $cgHome 'context-guard/guard.py') doctor
+```
+
+核对 `version` 为 `2.4.1`，`program_matches`、`instructions_match`、`nonblocking_hooks` 均为 `true`，`registered` 下五项均为 `1`。登记数量只能说明配置已写入，实际启用情况还要看客户端的 Active 列。`compact_first` 和 `auto_rollover` 是独立开关，关闭也能在原会话整理。详见[上限保护与交接验证](memory.md#自动交接的开关与验证)。
+
+### 迁移更早的 1.x 摘要
 
 从 1.1.0 升级到 1.2.0 时，默认记录位置和原摘要字段不变。新版本支持导出旧摘要。1.1.0 的程序没有 `import` 和 `export`，请先升级，再在实际会话中执行。
 

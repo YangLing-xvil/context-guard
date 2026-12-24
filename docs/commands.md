@@ -48,9 +48,9 @@ python3 -I guard.py doctor
 
 | 事件 | 触发时机 | 默认处理 |
 | --- | --- | --- |
-| `UserPromptSubmit` | 提交消息时 | 检查最近一次用量 |
-| `Stop` | 回复结束时 | 估算最终回复，待整理项留到下一轮处理 |
-| `PostToolUse` | 工具运行后 | 检查用量并去重，达到阈值时提示助手更新摘要 |
+| `UserPromptSubmit` | 提交消息时 | 检查用量，按权限读取会话摘要、项目知识和通用习惯 |
+| `Stop` | 回复结束时 | 静默计量，保留待整理项，不强制追加回复 |
+| `PostToolUse` | 工具运行后 | 静默计量并去重，达到节点后登记待整理，不插入指令 |
 | `PreCompact` | 压缩前 | 复制最近一次通过校验的摘要，回读验证 |
 | `PostCompact` | 压缩后 | 重置提醒状态，避免旧读数立即触发 |
 
@@ -62,13 +62,18 @@ python3 -I guard.py doctor
 
 | 命令 | 用途 | 是否需要会话标识 |
 | --- | --- | --- |
-| `python3 -I guard.py demo` | 演示两档提醒和摘要回读 | 否 |
+| `python3 -I guard.py demo` | 演示用量阈值和摘要回读 | 否 |
 | `python3 -I guard.py doctor` | 查看版本、程序、指令和事件注册状态 | 否 |
-| `python3 -I guard.py status` | 只读查看用量、剩余量和备份是否存在，不消耗提醒 | 是 |
+| `python3 -I guard.py status` | 查看用量、备份与 `review_due` 待整理状态，不消耗提醒 | 是 |
 | `python3 -I guard.py check` | 检查用量，登记首次触发的档位 | 是 |
 | `python3 -I guard.py thresholds 65 80` | 把默认提醒改为 65% 和 80% | 否 |
 | `python3 -I guard.py thresholds 70 85` | 恢复默认档位 | 否 |
 | `python3 -I guard.py save` | 通过标准输入保存已筛选的 JSON | 是 |
+| `python3 -I guard.py reviewed` | 仅在核对过且没有值得保存的新进展时确认 | 是 |
+| `python3 -I guard.py pulse` | 工作模式从标准输入读取脱敏 JSON，检查记忆与待整理状态，缺少会话标识时只查询 | 写入时需要 |
+| `python3 -I guard.py compact-first on` | 允许在 95% 至不足 100% 时向可用的本地接口请求原会话压缩，仅 macOS / Linux，改用 `off` 关闭 | 否 |
+| `python3 -I guard.py rollover on` | 允许在真实用量达到上限、摘要已核对且没有正在进行的压缩时尝试同项目续接，改用 `off` 关闭 | 否 |
+| `python3 -I guard.py receipt` | 检查交接状态和项目内会话编号 | 是 |
 | `python3 -I guard.py read` | 读取本会话最新摘要，必要时尝试压缩前快照 | 是 |
 | `python3 -I guard.py export` | 输出只含格式标记与精简摘要的 JSON，可用 `--out` 新建文件 | 是 |
 | `python3 -I guard.py import --file transfer.json` | 只预览指定文件，不写入 | 否 |

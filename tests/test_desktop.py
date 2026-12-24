@@ -280,8 +280,8 @@ class Desktop(unittest.TestCase):
         self.sample(1020)
         with patch.object(self.d,"start_terminal") as start:
             blocked=self.g.run("hook",self.event())
-            self.assertEqual(blocked["decision"],"block")
-            self.assertIn("核对",blocked["reason"])
+            self.assertEqual(blocked,{})
+            self.assertTrue(self.g.run("status",{})["review_due"])
             start.assert_not_called()
             self.g.run("reviewed",{})
             start.assert_called_once()
@@ -306,9 +306,11 @@ class Desktop(unittest.TestCase):
     def test_rollover_launch_failed_keeps_snapshot(self):
         self.enable()
         self.sample(1000)
-        with patch.object(self.d,"start_terminal",side_effect=OSError("terminal unavailable")):
-            result=self.g.run("hook",self.event("PreCompact"))
-        self.assertIn("无法启动",result["systemMessage"])
+        with patch.object(self.d,"start_terminal",side_effect=OSError("terminal unavailable")) as launch:
+            result=self.g.run("reviewed",{})
+            self.assertEqual("unavailable",result["transfer"]["state"])
+            self.g.run("reviewed",{})
+            launch.assert_called_once()
         self.assertEqual(self.cli("receipt",{})["state"],"none")
         self.assertEqual(self.g.note(self.f/"before-compact.json")["摘要"],self.note)
 
