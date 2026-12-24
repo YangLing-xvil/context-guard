@@ -143,15 +143,16 @@ class Desktop(unittest.TestCase):
         for n in (69, 70, 75, 85, 94, 95, 99):
             g.usage = lambda *a: ((n, 100, str(n)), "", "sample")
             g.run("check", {})
-        self.assertEqual(fired, [(i, i, True) for i in (70, 85, 95)])
+        self.assertEqual(fired, [])
+        self.assertEqual(g.load(self.f/"state.json")["review_level"],95)
         g.run("reset-meter", {})
         self.assertIsNone(self.c.state()["meter"])
         g.usage = lambda *a: (None, "", "no_sample")
         self.assertIsNone(g.run("check", {})["percent"])
-        self.assertEqual(len(fired), 3)
+        self.assertEqual(len(fired), 0)
         g.usage = lambda *a: ((71, 100, "next"), "", "sample")
         self.assertEqual(g.run("check", {})["alert"], 70)
-        self.assertEqual(len(fired), 4)
+        self.assertEqual(len(fired), 0)
 
     def test_estimates_require_a_sample(self):
         g = self.g
@@ -238,6 +239,8 @@ class Desktop(unittest.TestCase):
         self.assertIn("核实第二轮",str(new))
         self.cli("hook",self.event("PreCompact"))
         self.cli("hook",self.event("PostCompact"))
+        self.assertEqual(self.cli("check",{}).get("skipped"),"privacy")
+        self.cli("hook",self.event("UserPromptSubmit",turn="resume",prompt="继续"))
         self.assertEqual(self.cli("check",{})["本会话记忆"],self.note)
         self.cli("save",dict(self.note,下一步="改为复查第三轮"))
         self.assertNotIn("核实第二轮",view.read_text("utf8"))
@@ -277,7 +280,8 @@ class Desktop(unittest.TestCase):
         self.sample(1020)
         with patch.object(self.d,"start_terminal") as start:
             blocked=self.g.run("hook",self.event())
-            self.assertIn("先筛选",blocked["systemMessage"])
+            self.assertEqual(blocked["decision"],"block")
+            self.assertIn("核对",blocked["reason"])
             start.assert_not_called()
             self.g.run("reviewed",{})
             start.assert_called_once()

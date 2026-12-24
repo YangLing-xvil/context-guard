@@ -12,7 +12,7 @@ import sys
 import time
 from types import SimpleNamespace
 
-VERSION = "2.2.2"
+VERSION = "2.3.0"
 PREFIX = "Context Guard 本地续接 "
 SUFFIX = "。仅核对已筛选的进度，回复目标和下一步，不执行操作，不沿用旧授权。"
 TICKET_LIFE = 600
@@ -222,7 +222,7 @@ function run(a) {
   for (let name of names) box.addButtonWithTitle(name);
   const bar=$.NSProgressIndicator.alloc.initWithFrame($.NSMakeRect(0,0,340,18));
   bar.indeterminate=false;bar.minValue=0;bar.maxValue=100;bar.doubleValue=Number(a[2]);
-  box.accessoryView=bar;
+  if(Number(a[2])>0) box.accessoryView=bar;
   app.activateIgnoringOtherApps(true);
   return String(box.runModal-1000);
 }
@@ -240,16 +240,9 @@ def popup(g,sid,opt):
         return marker.get("epoch")==opt.epoch and marker.get("level")==opt.level
     if not current():
         return {"skipped":True}
-    rows=summaries(g,folder)
-    pick=next((r for r in rows if r["current"]),None)
-    if pick and sum(r["current"] for r in rows)>1:
-        saved=g.recover(folder).get("摘要",{})
-        pick=next((r for r in rows if r["current"] and r["facts"]==saved),None)
-    label=("估算" if opt.estimated else "最近读数")
-    title=("上下文即将用尽" if opt.level>=95 else "上下文用量提醒")+" · "+label+f" {opt.percent}%"
-    detail="当前项目 · "+Path.cwd().name+"\n"
-    detail+=("已找到精简摘要，续接将在终端启动 Codex 并发送核对请求。" if pick else
-             "尚未核对当前会话摘要。请先整理，或选择已有的项目记忆。")
+    pick=None
+    title="本轮整理未完成"
+    detail="当前项目 · "+Path.cwd().name+"\n未能确认最新摘要和索引一致。继续只关闭提示，稍后会再次核对。"
     action="summary"
     if sys.platform=="darwin":
         try:
@@ -299,7 +292,7 @@ class Controller:
 
     def state(self):
         g=self.g
-        marker=g.load(self.folder/"state.json").get("popup")
+        marker=g.load(self.folder/"state.json").get("reading")
         result=content(g,self.folder)
         claimed=False
         if self.code:

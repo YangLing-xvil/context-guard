@@ -1,4 +1,4 @@
-Context Guard 2.2.2  ·  给长对话留一份能接着做的摘要
+Context Guard 2.3.0  ·  给长对话留一份能接着做的摘要
 
 电脑上的 Codex
 1. 先运行一次本机 Codex。完整解压安装包，保留 support 文件夹。
@@ -9,7 +9,7 @@ Context Guard 2.2.2  ·  给长对话留一份能接着做的摘要
    仅核对自己目录下的 context-guard/guard.py hook。
    UserPromptSubmit、PostToolUse、Stop、PreCompact、PostCompact
    五项 Active 都为 1 就可以了。无需信任其他工具。
-4. 新会话里可以说“帮我整理当前进度，保存后读回确认”。
+4. 重新打开原会话或新建会话。正常整理无需点击，失败时最多每个压缩周期提醒一次。
    需要检查或停用时再打开同一个启动文件，选 2 或 3。
 5. 选 4 查看记忆、5 整理知识库、6 续接新会话。指定原项目目录，保持终端开启。
    新会话将通过 Codex CLI 启动。尚未安装或未获授权时可复制摘要。

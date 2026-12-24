@@ -194,7 +194,7 @@ class GuardTests(unittest.TestCase):
         self.hook("UserPromptSubmit", turn_id="unique-turn", prompt="中文ABCD")
         obj = dict(tool_use_id="unique-tool", tool_input="abcd",
                    tool_response=["敏" * 9996, {"type": "image", "data": "x" * 20000}])
-        self.assertIn("10,000", self.hook("PostToolUse", **obj)["systemMessage"])
+        self.assertIn("10,000", self.hook("PostToolUse", **obj)["hookSpecificOutput"]["additionalContext"])
         self.assertFalse(self.hook("PostToolUse", **obj))
         self.assertEqual(self.cli("meter", "--id", "no", "--result", "3")["skipped"], "hooks_active")
         data = self.cli("status")
@@ -211,7 +211,8 @@ class GuardTests(unittest.TestCase):
     def test_stop_checkpoint_deferred(self):
         self.hook("UserPromptSubmit", turn_id="t1", prompt="好" * 9980)
         result = self.hook("Stop", turn_id="t1", last_assistant_message="答" * 20)
-        self.assertIn("systemMessage", result)
+        self.assertEqual("block",result["decision"])
+        self.assertIn("reviewed",result["reason"])
         self.assertNotIn("hookSpecificOutput", result)
         follow = self.hook("UserPromptSubmit", turn_id="t2", prompt="继续")
         self.assertIn("additionalContext", follow["hookSpecificOutput"])
@@ -322,8 +323,8 @@ class GuardTests(unittest.TestCase):
         self.cli("meter","--id","last","--result","9999")
         out=self.hook("UserPromptSubmit",turn_id="next",prompt="文"*10010)
         self.assertIn("生成表格",out["hookSpecificOutput"]["additionalContext"])
-        self.assertNotIn("生成表格",out["systemMessage"])
-        self.assertIn("10,000",out["systemMessage"])
+        self.assertNotIn("systemMessage",out)
+        self.assertIn("10,000",out["hookSpecificOutput"]["additionalContext"])
         self.assertNotIn("生成表格",next(self.app.rglob("state.json")).read_text())
 
     def test_linked_private_project(self):
@@ -417,7 +418,7 @@ class GuardTests(unittest.TestCase):
         self.sample(699)
         self.assertNotIn("alert", self.cli("check"))
         self.sample(700)
-        self.assertIn("70%", self.hook("PostToolUse")["systemMessage"])
+        self.assertIn("70%", self.hook("PostToolUse")["hookSpecificOutput"]["additionalContext"])
         self.assertNotIn("alert", self.cli("check"))
         self.sample(300)
         self.cli("check")
@@ -548,13 +549,13 @@ class GuardTests(unittest.TestCase):
                                 cwd=self.repo, capture_output=True, encoding="utf-8",
                                 env=dict(os.environ, CONTEXT_GUARD_NO_UI="1", CODEX_HOME=str(self.home)), timeout=20)
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertIn("76%", json.loads(result.stdout)["systemMessage"])
+        self.assertIn("76%", json.loads(result.stdout)["hookSpecificOutput"]["additionalContext"])
 
     def test_simultaneous_alert_once(self):
         self.sample(710)
         with ThreadPoolExecutor(max_workers=4) as pool:
             out = list(pool.map(self.hook, ["PostToolUse"] * 4))
-        self.assertEqual(sum("systemMessage" in result for result in out), 1)
+        self.assertEqual(sum("hookSpecificOutput" in result for result in out), 1)
 
     def test_concurrent_sessions(self):
         def save(sid):
