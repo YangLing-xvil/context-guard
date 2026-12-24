@@ -12,6 +12,7 @@ def package(dest=OUTPUT):
              "Start-Windows.cmd": "installer/Start-Windows.cmd",
              "使用说明.txt": "installer/使用说明.txt",
              "support/launch.py": "installer/launch.py",
+             "support/desk.py": "desk.py",
              "support/guard.py": "guard.py"}
     dest.parent.mkdir(exist_ok=True)
     with ZipFile(dest, "w") as archive:

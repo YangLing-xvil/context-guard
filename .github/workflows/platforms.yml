@@ -3,6 +3,7 @@ on:
   push:
     paths:
       - 'guard.py'
+      - 'desk.py'
       - 'installer/**'
       - 'downloads/Context-Guard.zip'
       - 'tests/**'
@@ -10,6 +11,7 @@ on:
   pull_request:
     paths:
       - 'guard.py'
+      - 'desk.py'
       - 'installer/**'
       - 'downloads/Context-Guard.zip'
       - 'tests/**'

@@ -45,7 +45,7 @@ class Installer(unittest.TestCase):
         runpy.run_path(str(ROOT / "installer/package.py"))["package"](regen)
         self.assertEqual(regen.read_bytes(), ZIP.read_bytes())
         with zipfile.ZipFile(ZIP) as zf:
-            self.assertEqual(len(zf.infolist()), 5)
+            self.assertEqual(len(zf.infolist()), 6)
             self.assertTrue(zf.getinfo("Context-Guard/Start-Mac.command").external_attr >> 16 & 0o100)
             self.assertIsNone(zf.testzip())
 

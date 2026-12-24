@@ -163,9 +163,26 @@ def run(g, action=None):
     if interactive:
         if not ready:
             print("安装会写入程序、默认规则和 5 项事件。变更前会备份已有文件。")
+        if ready:
+            print("  4  查看记忆    5  整理知识库    6  续接新会话")
         default = "2" if ready else "1"
         print("\n  1  安装或更新    2  检查状态    3  停用    Q  退出")
         choice = input("直接回车" + ("检查状态" if ready else "安装") + "，或输入选项  ").strip().lower()
+        if ready and choice in ("4","5","6"):
+            directory = input("输入项目文件夹路径，直接回车使用当前目录  ").strip()
+            if directory and os.name!="nt":
+                import shlex
+                try:
+                    paths=shlex.split(directory)
+                    if len(paths)==1 and not Path(directory).is_dir():
+                        directory=paths[0]
+                except ValueError:
+                    pass
+            path=Path(directory.strip('"')).expanduser().resolve()
+            if not path.is_dir():
+                raise ValueError("未找到项目文件夹")
+            section={"4":"memory","5":"organize","6":"summary"}[choice]
+            return subprocess.call([sys.executable,"-I",str(g.PROGRAM),"center","--section",section],cwd=path)
         action = {"1": "install", "2": "check", "3": "remove"}.get(choice or default)
         if not action:
             print("已退出，配置未修改。")
