@@ -206,3 +206,113 @@ class Desktop(unittest.TestCase):
             self.assertEqual(request(path="/invalid", **auth)[0], 409)
             self.assertEqual(request(path="/close", **auth)[0], 200)
             self.assertTrue(self.c.closed)
+
+    def event(self, kind="Stop", sid="old-demo", turn="unique", **kw):
+        return dict(hook_event_name=kind, cwd=str(self.cwd), session_id=sid, turn_id=turn, **kw)
+
+    def enable(self):
+        self.assertFalse(self.cli("doctor", {})["auto_rollover"])
+        self.g.atomic(self.g.APP/"rollover.json", self.g.dump({"enabled":True}))
+        self.assertTrue(self.cli("doctor", {})["auto_rollover"])
+        os.environ["CONTEXT_GUARD_NO_UI"]="0"
+        self.d.desktop_available=lambda:True
+        self.d.spawn_alert=lambda *a:False
+
+    def sample(self, n):
+        path=self.root/"sessions"/"2026"/"01"/"01"
+        path.mkdir(parents=True,exist_ok=True)
+        with (path/"rollout-test-old-demo.jsonl").open("a",encoding="utf8") as stream:
+            info=dict(model_context_window=1000,last_token_usage=dict(total_tokens=n),
+                      total_token_usage=dict(total_tokens=999999))
+            print(json.dumps(dict(type="event_msg",payload=dict(type="token_count",info=info))),file=stream)
+
+    def test_every_prompt_old_new_pause_and_compact(self):
+        view=self.f/"会话记忆.md"
+        self.assertIn("核实第二轮",view.read_text("utf8"))
+        (self.f/"scope.json").unlink()  # 2.1 installation
+        for turn in ["one","two"]:
+            msg=self.cli("hook",self.event("UserPromptSubmit",turn=turn,prompt="然后呢？"))
+            self.assertIn("核实第二轮",msg["hookSpecificOutput"]["additionalContext"])
+        self.assertNotIn("核实第二轮",str(self.cli("hook",self.event("UserPromptSubmit",prompt="不要读取历史"))))
+        new=self.cli("hook",self.event("UserPromptSubmit",sid="another-thread",prompt="现在进度怎么样？"))
+        self.assertIn("核实第二轮",str(new))
+        self.cli("hook",self.event("PreCompact"))
+        self.cli("hook",self.event("PostCompact"))
+        self.assertEqual(self.cli("check",{})["本会话记忆"],self.note)
+        self.cli("save",dict(self.note,下一步="改为复查第三轮"))
+        self.assertNotIn("核实第二轮",view.read_text("utf8"))
+        os.chdir(self.root)
+        self.assertNotIn("复查第三轮",str(self.cli("check",{})))
+        self.assertNotIn("复查第三轮",str(self.cli("read",{})))
+
+    def test_rollover_single_and_verified_by_fresh_process(self):
+        self.enable()
+        launches=[]
+        def receive(g,code):
+            launches.append(code)
+            self.assertIn("核实第二轮",self.receive(code))
+        self.d.start_terminal=receive
+        for n in (700,850,950,999):
+            self.sample(n)
+            self.g.run("hook",self.event(turn=str(n)))
+        self.assertFalse(launches)
+        self.sample(1000)
+        self.g.run("hook",self.event())
+        self.sample(1001)
+        self.g.run("hook",self.event("PreCompact"))
+        self.g.run("hook",self.event(turn="duplicate"))
+        self.assertEqual(len(launches),1)
+        self.assertEqual(self.cli("receipt",{})["state"],"verified")
+        self.assertEqual(self.g.note(self.f/"before-compact.json")["摘要"],self.note)
+        self.cli("hook",self.event("PostCompact"))
+        self.assertEqual(self.cli("receipt",{})["state"],"verified")
+        self.assertIn("核实第二轮",str(self.cli("hook",self.event("UserPromptSubmit",sid="new-demo",prompt="接下来呢"))))
+        self.assertNotIn("核实第二轮",self.receive(launches[0],"replay-thread"))
+        target,_=self.g.directory("new-demo",False)
+        self.assertEqual(self.g.note(target/"latest.json")["摘要"],self.note)
+
+    def test_rollover_requires_latest_review_and_identity(self):
+        self.enable()
+        self.g.run("hook",self.event("UserPromptSubmit",prompt="修改目标"))
+        self.sample(1020)
+        with patch.object(self.d,"start_terminal") as start:
+            blocked=self.g.run("hook",self.event())
+            self.assertIn("先筛选",blocked["systemMessage"])
+            start.assert_not_called()
+            self.g.run("reviewed",{})
+            start.assert_called_once()
+            self.assertEqual(self.cli("receipt",{})["state"],"waiting")
+            code=start.call_args.args[1]
+            self.g.atomic(self.d.ticket_root(self.g)/(code+".ok"),self.g.dump(dict(digest="wrong")))
+            self.assertEqual(self.cli("receipt",{})["state"],"mismatch")
+
+    def test_rollover_never_for_estimate_or_optout(self):
+        self.enable()
+        self.sample(940)
+        self.g.run("check",{})
+        with patch.object(self.d,"start_terminal") as start:
+            self.g.run("meter",{},SimpleNamespace(id="more",user=0,assistant=0,call=0,result=200))
+            self.g.run("hook",self.event())
+            self.g.run("hook",self.event("UserPromptSubmit",prompt="不要开启新会话"))
+            self.sample(1050)
+            self.g.run("reviewed",{})
+            self.g.run("hook",self.event("PreCompact"))
+            start.assert_not_called()
+
+    def test_rollover_launch_failed_keeps_snapshot(self):
+        self.enable()
+        self.sample(1000)
+        with patch.object(self.d,"start_terminal",side_effect=OSError("terminal unavailable")):
+            result=self.g.run("hook",self.event("PreCompact"))
+        self.assertIn("无法启动",result["systemMessage"])
+        self.assertEqual(self.cli("receipt",{})["state"],"none")
+        self.assertEqual(self.g.note(self.f/"before-compact.json")["摘要"],self.note)
+
+    def test_tampered_ticket_no_target_write(self):
+        code=self.issue()
+        p=self.d.ticket_root(self.g)/(code+".json")
+        req=self.g.load(p)
+        req["digest"]="wrong"
+        self.g.atomic(p,self.g.dump(req))
+        self.assertNotIn("核实第二轮",self.receive(code))
+        self.assertFalse((self.g.directory("new-demo",False)[0]/"latest.json").exists())
