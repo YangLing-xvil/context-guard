@@ -1,4 +1,6 @@
 """End-to-end local library tests; synthetic data and temporary Codex homes only."""
+from contextlib import redirect_stdout
+from io import StringIO
 import http.client
 import importlib.util
 import json
@@ -177,14 +179,21 @@ class Library(unittest.TestCase):
         launcher=runpy.run_path(str(ROOT/"installer/launch.py"))
         desktop=self.base/"Desktop"
         desktop.mkdir()
-        launcher["library_install"](g,desktop)
+        # Calling the module directly skips the standalone launcher's UTF-8 setup.
+        with redirect_stdout(StringIO()) as log:
+            launcher["library_install"](g,desktop)
+        self.assertIn("已核对全局",log.getvalue())
+        self.assertIn("桌面入口已安装",log.getvalue())
         shortcut=next(desktop.iterdir())
         skill=self.home/"skills/context-guard/SKILL.md"
         self.assertIn(g.VERSION,skill.read_text(encoding="utf-8"))
         self.assertIn("center",shortcut.read_text(encoding="utf-8"))
         skill.write_bytes(b"custom")
         shortcut.write_bytes(b"existing")
-        launcher["library_install"](g,desktop)
+        with redirect_stdout(StringIO()) as log:
+            launcher["library_install"](g,desktop)
+        self.assertIn("保留自定义",log.getvalue())
+        self.assertIn("桌面存在同名文件",log.getvalue())
         self.assertEqual(skill.read_bytes(),b"custom")
         self.assertEqual(shortcut.read_bytes(),b"existing")
 
