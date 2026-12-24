@@ -218,7 +218,9 @@ def library_install(g, desktop=None):
         return
     suffix=".cmd" if g.WINDOWS else ".command"
     shortcut=desktop/("记忆中心"+suffix)
-    template=(source/("Memory-Center"+suffix)).read_text(encoding="utf-8")
+    # In the ZIP the user-facing launchers sit beside support/, not inside it.
+    launchers=source.parent if source.name=="support" else source
+    template=g.regular(launchers/("Memory-Center"+suffix)).read_text(encoding="utf-8")
     if g.WINDOWS:
         template=template.replace("\n","\r\n")
     if g.linked(shortcut) or shortcut.exists():

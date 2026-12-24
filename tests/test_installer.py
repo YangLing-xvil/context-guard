@@ -1,11 +1,15 @@
 """Exercise the ZIP end users download, always with an isolated CODEX_HOME."""
+from contextlib import redirect_stdout
+from io import StringIO
 import json
 import os
+import runpy
 from pathlib import Path
 import subprocess
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -38,6 +42,33 @@ class Installer(unittest.TestCase):
         self.assertEqual(result.returncode, code, result.stdout + result.stderr)
         self.assertNotIn("Traceback", result.stderr)
         return result.stdout
+
+    def test_extracted_launcher_creates_and_repairs_desktop_entry(self):
+        # Exercise the exact ZIP layout, including the default desktop location.
+        user = self.base / "Test User"
+        desktop = user / "Desktop"
+        desktop.mkdir(parents=True)
+        home = user / ".codex"
+        home.mkdir()
+        suffix = ".cmd" if os.name == "nt" else ".command"
+        shortcut = desktop / ("记忆中心" + suffix)
+        expected = (self.unpack / ("Memory-Center" + suffix)).read_bytes()
+        launcher = runpy.run_path(str(self.unpack / "support/launch.py"))
+        with patch.object(Path, "home", return_value=user), patch.dict(os.environ, CODEX_HOME=str(home)), redirect_stdout(StringIO()):
+            g = launcher["load_engine"]()
+            g.configure()
+            hooks = (home / "hooks.json").read_bytes()
+            for attempt in range(3):
+                if attempt == 2:
+                    shortcut.unlink()
+                launcher["library_install"](g)
+                self.assertEqual(shortcut.read_bytes(), expected)
+                if os.name != "nt":
+                    self.assertTrue(os.access(shortcut, os.X_OK))
+            shortcut.write_bytes(b"custom")
+            launcher["library_install"](g)
+            self.assertEqual(shortcut.read_bytes(), b"custom")
+            self.assertEqual((home / "hooks.json").read_bytes(), hooks)
 
     def test_reproducible_zip(self):
         import runpy
