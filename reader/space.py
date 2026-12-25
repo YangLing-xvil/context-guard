@@ -348,6 +348,7 @@ class Space:
             book["latest"]=items[0]["stamp"]
             if book.get("new") or not book.get("lead"):
                 book["lead"]=next((r["fields"][field] for r in items for field in ("规则","决定","已验证","内容","待核实","约束") if r["fields"].get(field)),items[0]["heading"])
+            image_groups={}
             for r in items:
                 supplement=references.get(r["id"],{})
                 r["manual"]=[]
@@ -359,6 +360,8 @@ class Space:
                         if name and sha and re.fullmatch(r"d[0-9]{1,3}",item["id"]):
                             self.diagrams[item["id"]]=(name,sha,r["id"],r["ver"])
                             item["picture"]=True
+                            item["ratio"]=self.image_ratio(name)
+                            item["imageGroup"]=image_groups.setdefault(sha,item["id"])
                         r["manual"].append(item)
                 r["search"]+=" "+book["question"].casefold()
                 r["facts"]=[[k,v] for k,v in r["fields"].items() if v]
@@ -419,17 +422,35 @@ class Space:
             if self.preferences()!=store:raise ValueError("请刷新并检查备注")
         return {"ok":True}
 
+    def image_path(self,name):
+        if (not isinstance(name,str) or not re.fullmatch(r"[\w -]+\.png",name)
+                or Path(name).name!=name or "\\" in name):
+            raise ValueError("图稿文件名无效。")
+        path=self.prefs/"images"/name
+        if path.resolve()!=path or not path.is_file() or path.stat().st_size>5*1024*1024:
+            raise ValueError("本机原图暂不可用，仍可查看文字定稿。")
+        return path
+
+    def image_ratio(self,name):
+        # Read only dimensions for layout. Actual pixels still require version and hash checks.
+        try:
+            with self.image_path(name).open("rb") as f:
+                head=f.read(512)
+            if head[:8]!=b"\x89PNG\r\n\x1a\n" or head[12:16]!=b"IHDR":return None
+            w,h=int.from_bytes(head[16:20],"big"),int.from_bytes(head[20:24],"big")
+            if 0<w<=65536 and 0<h<=65536:
+                return max(0.25,min(12,round(w/h,6)))
+        except (OSError,ValueError,RuntimeError):
+            return None
+
     def diagram(self,obj):
         key=obj.get("key")
         if type(key)!=str or key not in self.diagrams:
             raise ValueError("此规则没有可用的对比图。")
         name,sha,rid,ver=self.diagrams[key]
-        if (obj.get("id")!=rid or obj.get("ver")!=ver or not re.fullmatch(r"[\w -]+\.png",name)
-                or Path(name).name!=name or "\\" in name):
+        if obj.get("id")!=rid or obj.get("ver")!=ver:
             raise ValueError("条目或文件版本已改变，请刷新后重试。")
-        path=self.prefs/"images"/name
-        if path.resolve()!=path or not path.is_file() or path.stat().st_size>5*1024*1024:
-            raise ValueError("本机原图暂不可用，仍可查看文字定稿。")
+        path=self.image_path(name)
         body=path.read_bytes()
         if hashlib.sha256(body).hexdigest()!=sha:
             raise ValueError("原图已更改，暂时只显示文字，请核对图稿版本。")

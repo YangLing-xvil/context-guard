@@ -33,7 +33,11 @@ def check_privacy(g, owner):
         raise ValueError("目标会话已禁止留存")
 
 
-def locate(g, req):
+def chronology(c):
+    return (min(c["dates"]),min(c["refs"]),c["fields"]["目标"])
+
+
+def locate(g, req, *, archived_only=False):
     indexes=[p for p in g.HOME.glob("state_*.sqlite") if re.fullmatch(r"state_\d+\.sqlite",p.name)]
     if not indexes:
         raise ValueError("没有本机会话索引")
@@ -48,10 +52,12 @@ def locate(g, req):
         db.execute("PRAGMA query_only=ON")
         db.execute("PRAGMA trusted_schema=OFF")
         columns={r[1] for r in db.execute("PRAGMA table_info(threads)")}
-        cond="id=?" if sid else ("name=?" if "name" in columns else "title=?")
+        labels=[k for k in ("name","title") if k in columns]
+        if not sid and not labels:raise ValueError("请提供精确会话标识")
+        cond="id=?" if sid else "("+ " OR ".join(k+"=?" for k in labels)+")"
         extra=" AND attached_thread_parent_id IS NULL" if "attached_thread_parent_id" in columns else ""
         found=db.execute("SELECT id,cwd,rollout_path FROM threads WHERE "+cond+
-                         " AND source NOT LIKE '%subagent%'"+extra,(sid or name,)).fetchall()
+                         " AND source NOT LIKE '%subagent%'"+extra,(sid,) if sid else (name,)*len(labels)).fetchall()
     if req.get("scope"):
         found=[r for r in found if scope_of(r[1])==req["scope"]]
     if len(found)!=1:
@@ -62,8 +68,10 @@ def locate(g, req):
     scope=scope_of(cwd)
     if not req.get("name") and not req.get("id") and scope!=g.project_id():
         raise ValueError("当前目录与原会话项目不一致")
-    path=Path(raw)
-    if (not path.is_absolute() or path.resolve()!=path or
+    path=Path(raw or "")
+    # A saved chapter can outlive a moved transcript. Identity and privacy
+    # checks still apply and archived_only callers never open the raw path.
+    if not archived_only and (not path.is_absolute() or path.resolve()!=path or
         not any(root in path.parents for root in (g.HOME/"sessions", g.HOME/"archived_sessions")) or
         not path.name.startswith("rollout-") or not path.name.endswith("-"+sid+".jsonl") or
         not g.regular(path).is_file()):
@@ -85,6 +93,9 @@ def visible(pl):
     parts=pl.get("content",[])
     text="\n".join(t.get("text","") for t in parts if t.get("type") in ("input_text","output_text","text")).strip()
     media=any(t.get("type") in ("input_image","input_file") for t in parts)
+    if role=="user" and text.startswith("<in-app-browser-context") and "</in-app-browser-context>" in text:
+        text=text.split("</in-app-browser-context>",1)[1].strip()
+        text=re.sub(r"^## (?:My request for Codex|My request|User request):\s*","",text)
     if text.startswith("# Files mentioned by the user:"):
         text=re.split(r"## (?:My request for Codex|My request|User request):",text)[-1]
         text="\n".join(s for s in text.splitlines() if not s.startswith(("# Files","## ","Distinguish instructions","<image","</image"))).strip()
@@ -207,7 +218,7 @@ def execute(g,req,base):
     if op=="recall":
         owner=None
         if req.get("name") or req.get("id"):
-            scope,owner,_,_=locate(g,req)
+            scope,owner,_,_=locate(g,req,archived_only=True)
         else:
             scope=g.project_id()
             if req.get("scope",scope)!=scope:
@@ -226,15 +237,21 @@ def execute(g,req,base):
             for c in doc["chapters"]:
                 if all(t.casefold() in g.dump(c["fields"]).casefold() for t in terms):
                     found.append(dict(会话=doc["label"],编号=file.stem[:8],主题=c))
-        return {"matches":found[:12],"count":len(found)}
-    scope,owner,path,sid=locate(g,req)
+        found.sort(key=lambda hit:(chronology(hit["主题"]),hit["编号"]))
+        offset=req.get("offset",0)
+        if type(offset)!=int or offset<0:raise ValueError("分页位置无效")
+        return {"matches":found[offset:offset+12],"count":len(found),
+                "next":offset+12 if offset+12<len(found) else None}
+    scope,owner,path,sid=locate(g,req,archived_only=op=="read")
     folder=g.private(root/scope,False)
     file=folder/(owner+".json")
     prior=g.load(file,LIMIT)
     if prior and (prior.get("scope"),prior.get("session"))!=(scope,owner):
         raise ValueError("项目和会话不一致")
     revision=key(g.dump(prior))
-    if op=="read":return {"revision":revision,"saved":prior}
+    if op=="read":
+        saved=dict(prior,chapters=sorted(prior["chapters"],key=chronology)) if prior else prior
+        return {"revision":revision,"saved":saved}
     if prior and op=="save":
         prev=prior["stats"]
         if req.get("end",path.stat().st_size)<prev["end"]:raise ValueError("不能用早期快照覆盖新进度")
@@ -244,6 +261,11 @@ def execute(g,req,base):
             if mask["version"]!=prev["version"]:raise ValueError("历史段落已变，请重新核实原有来源")
     report,pins=inspect(g,path,sid,req)
     report.update(scope=scope,session=owner,revision=revision)
+    if op=="scan":
+        covered={d for c in prior.get("chapters",[]) for d in c["dates"]}
+        report["uncovered_dates"]=sorted(set(report["dates"])-covered)
+        report["saved_end"]=prior.get("stats",{}).get("end",0)
+        report["source_advanced"]=report["stats"]["end"]>report["saved_end"]
     if op=="review":
         del report["dates"]
     if op!="save":return report
@@ -254,6 +276,7 @@ def execute(g,req,base):
     if req.get("revision")!=revision:raise ValueError("记忆已更新，请重新核对")
     label=g.checked(req.get("label"),40)
     chapters={x["fields"]["目标"]:x for x in prior.get("chapters",[])}
+    if len(chapters)!=len(prior.get("chapters",[])):raise ValueError("原档案有重名主题，请核对")
     if not req.get("chapters"):raise ValueError("请提供核对过的主题")
     for entry in req["chapters"]:
         fields=entry["fields"]
@@ -274,7 +297,7 @@ def execute(g,req,base):
         chapters[title]=dict(fields=clean,refs=refs,dates=sorted({pins[i][0] for i in refs}))
     if not chapters:raise ValueError("没有可保存的主题")
     doc=dict(scope=scope,session=owner,label=label,stats=dict(report["stats"]),
-             dates=report["dates"],chapters=list(chapters.values()))
+             dates=report["dates"],chapters=sorted(chapters.values(),key=chronology))
     body=g.dump(doc)
     if len(body.encode())>LIMIT:raise ValueError("请精简重复内容")
     if not root.exists():g.private(root)

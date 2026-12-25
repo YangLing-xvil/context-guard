@@ -120,3 +120,42 @@ class History(unittest.TestCase):
         self.raw.write_bytes(original.replace(b"thread-one",b"thread-xxx"))
         with self.assertRaises(ValueError):
             self.call("review")
+
+    def test_archive_alias_and_move(self):
+        self.call("save",**self.note)
+        self.db.execute("ALTER TABLE threads ADD COLUMN title")
+        self.db.execute("UPDATE threads SET title='Other' WHERE id='thread-one'")
+        self.db.commit()
+        self.assertEqual(self.call("scan",name="Other")["session"],self.scan["session"])
+        self.raw.rename(self.raw.with_suffix(".moved"))
+        self.assertEqual(self.call("recall",name="Other",terms=["排班"])["count"],1)
+        self.assertTrue(self.call("read")["saved"])
+        with self.assertRaises(ValueError):
+            self.call("review")
+        folder,_=self.g.directory("thread-one",True)
+        self.g.atomic(folder/"state.json",'{"privacy":true}')
+        with self.assertRaises(ValueError):
+            self.call("read")
+
+    def test_earliest_same_day_pagination_and_coverage(self):
+        self.assertEqual(self.scan["uncovered_dates"],["2026-11-07"])
+        self.note["chapters"]=[dict(fields={"目标":"排班%02d"%i,"更正":"示例"},refs=[2,3]) for i in reversed(range(14))]
+        self.call("save",**self.note)
+        self.assertEqual(self.call("scan")["uncovered_dates"],[])
+        self.assertFalse(self.call("scan")["source_advanced"])
+        first=self.call("recall",terms=["排班"])
+        last=self.call("recall",terms=["排班"],offset=first["next"])
+        self.assertEqual(len(last["matches"]),2)
+        self.assertIsNone(last["next"])
+        self.assertEqual(first["matches"][0]["主题"]["fields"]["目标"],"排班00")
+        with self.raw.open("ab") as h:
+            h.write(self.raw.read_bytes().splitlines(True)[1])
+        self.assertTrue(self.call("scan")["source_advanced"])
+
+    def test_work_mode_text_only(self):
+        head='<in-app-browser-context>private chrome text</in-app-browser-context>'
+        visible=api["visible"]
+        def message(text):
+            return visible(dict(role="user",type="message",content=[dict(type="input_text",text=text)]))
+        self.assertEqual(message(head+"\n## My request:\nfirst item")[1],"first item")
+        self.assertIsNone(message(head))

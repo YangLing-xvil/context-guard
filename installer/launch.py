@@ -167,7 +167,16 @@ def companion(g, install=False, source=None):
         "scripts/organize.py": "76f6b2ddc1707f85778436ca809120bdd3c6aed3a94f084382f9bbd5d2de068d",
     }
 
+    published = {
+        "SKILL.md":"c5ece0790393e284e4d59f57370eee13073b49c21467c237a9b4057506678e6d",
+        "agents/openai.yaml":"5fc52f5115698d55f02cb568ee0bef886b6f8e60902d7fb08c15545f02e48324",
+        "scripts/organize.py":previous["scripts/organize.py"],
+        "scripts/sessions.py":"c39d20b37597bd1cbca5f92e2b1daf9976e0cd800bfa4b5b60635c5aa51c1a46",
+    }
     def pristine():
+        return matches(previous) or matches(published)
+
+    def matches(previous):
         if not target.is_dir() or g.linked(target):
             return False
         expected = set(previous) | {"agents", "scripts"}
@@ -231,7 +240,7 @@ def library_install(g, desktop=None):
     if not content.startswith("---\nname: context-guard\n") or g.VERSION not in content:
         raise ValueError("技能版本与程序不一致。")
     previous=g.contents(filename)
-    known={"1fb83e08507ba6653423f703b2c5f4b7f775ed88251aac2d70d230e96e91abc8"}
+    known={"042bd16fdbda514d976f5c8f745b545816c70be3f3234dfa991bfce59b0bd8ee","1fb83e08507ba6653423f703b2c5f4b7f775ed88251aac2d70d230e96e91abc8"}
     if previous and previous!=content and hashlib.sha256(previous.encode()).hexdigest() not in known:
         print("保留自定义 context-guard 技能，未覆盖。")
     elif previous!=content:

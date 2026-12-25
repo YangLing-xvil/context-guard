@@ -12,7 +12,7 @@ import sys
 import time
 from types import SimpleNamespace
 
-VERSION = "2.5.0"
+VERSION = "2.5.1"
 PREFIX = "Context Guard 本地续接 "
 SUFFIX = "。仅核对已筛选的进度，回复目标和下一步，不执行操作，不沿用旧授权。"
 TICKET_LIFE = 600

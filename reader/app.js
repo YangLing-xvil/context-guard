@@ -227,7 +227,7 @@ function nav(){
  $('projects').hidden=$('projectCount').parentElement.hidden=scope==='manuals'
  $('nav').replaceChildren();$('projects').replaceChildren();$('projectCount').textContent=projects.length
  for(const k of ['manuals','all','review','done','sessions','global','ui','stars','notes','home','dupes','expired','trash','storage']){
-  let b=btn('',()=>go(k),k===scope?'active':'');b.dataset.scope=k;b.append(icon(sections[k][1]),el('span',title(k)))
+  let b=btn('',()=>{if(k==='manuals')manualSection='auto';go(k)},k===scope?'active':'');b.dataset.scope=k;b.append(icon(sections[k][1]),el('span',title(k)))
   if(!['home','storage'].includes(k))b.append(el('small',howMany(k)))
   if(k==='home')$('nav').append(el('div','管理','navtitle'))
   $('nav').append(b)}
@@ -342,7 +342,7 @@ function sessionPage(){
   if(tab.sections.length){
    const pending=tab.sections.filter(x=>x.pending)
    if(pending.length)box.append(el('p',pending.length+' 个主题已保存在工作区，待同步到本机正式知识库。','info'))
-   const days=Object.keys(tab.dates).sort().reverse()
+   const days=Object.keys(tab.dates).sort()
    box.append(wrap('historyRange',el('span',tab.span),el('span',days.length+' 个日期'),el('span',tab.sections.length+' 个历史主题')))
    let toolbar=wrap('buttons'),select=opt([['','全部日期'],...days.map(d=>[d,d])],day=>{chapterTitle='';draw()})
    select.setAttribute('aria-label','按历史日期筛选')
@@ -369,16 +369,17 @@ function sessionPage(){
      let part=el('details','','chapter')
      part.open=chapterTitle?x.title===chapterTitle:index===0
      const summary=el('summary')
-     summary.append(el('span',(x.pending?'待同步 · ':'')+x.title),el('small',x.dates.at(-1)||''))
+     summary.append(el('span',x.title),el('small',firstDay(x)))
      part.append(summary)
      if(x.dates.length>1)part.append(el('p',x.dates.join('、'),'meta'))
-     part.append(fieldSheet(x.parts.map(([k,v])=>[({当前做法:'当时做法',已有结果:'验证结果',待核对:'当时待核对',更正:'后续更正',原要求:'原要求',例外:'适用例外',适用范围:'适用范围',依据:'当时依据'})[k]||k,v])))
+     part.append(fieldSheet(x.parts.map(([k,v])=>[({当前做法:'当时做法',已有结果:eventType(x)?'当时结果':'验证结果',待核对:'当时待核对',更正:'后续更正',原要求:'原要求',例外:'适用例外',适用范围:'适用范围',依据:'当时依据'})[k]||k,v])))
      part.ontoggle=()=>{expand.textContent=body.querySelector('details.chapter:not([open])')?'展开全部':'收起全部'}
      let rules=choices(x)
      if(rules.length){
       const entries=disclosure('展开 '+rules.length+' 组具体要求',rules.map(r=>[r.heading,r.summary]))
       if(q.value.trim())entries.open=true
       part.append(entries)}
+     if(eventType(x))part.append(btn('回到项目历程',()=>backToEvent(tab,x),'readFull'))
      if(bookMap[x.book])part.append(btn('关联知识 · '+bookMap[x.book].name,()=>enterBook(x.book),'readFull'))
      part.append(disclosure('来源位置',[['原会话记录行号',x.refs.join('、')]]))
      body.append(part)}
@@ -386,7 +387,7 @@ function sessionPage(){
    draw('')}
   if(tab.notes.length){
    box.append(el('h3','原有会话摘要','partTitle'))
-   for(const id of tab.notes){
+   for(const id of [...tab.notes].sort((a,b)=>String(rowMap[a].stamp).localeCompare(String(rowMap[b].stamp)))){
     const r=rowMap[id]
     const d=el('details','','chapter')
     d.append(el('summary',r.heading),fieldSheet(r.parts))
@@ -398,31 +399,170 @@ function sessionLinks(box,b){
  const links=[]
  for(const tab of data.sessions)for(const s of tab.sections)if(s.book===b.key){
   let isHit=scope==='search'&&filter.toLowerCase().split(/\s+/).some(t=>[s.title,...s.parts.flat()].join(' ').toLowerCase().includes(t))
-  links.push([isHit,btn((s.pending?'待同步 · ':'')+tab.label+' · '+s.title,()=>visitSession(tab,s.title),'readFull')])}
+  links.push([isHit,btn((s.pending?'本机补录 · ':'')+tab.label+' · '+s.title,()=>visitSession(tab,s.title),'readFull')])}
  if(links.length)box.append(wrap('sessionLinks',el('h3','原会话中的要求与更正','partTitle'),...links.sort((a,b)=>Number(b[0])-Number(a[0])).map(x=>x[1])))}
 
 
-let projectSelected='',manualSection='',jumpView='',readingView='guide',returnKey=''
+let projectSelected='',manualSection='auto',jumpView='',readingView='guide',returnKey=''
 const partsOf=b=>b.ids.flatMap(id=>(rowMap[id].manual||[]).map(x=>({r:rowMap[id],x})))
 const inProject=id=>data.books.filter(b=>b.scope===id)
 const datedNotes=b=>ordered(b.ids.map(i=>rowMap[i]).filter(r=>r.kind==='会话摘要'))
-function unit(b){
- const rows=b.ids.map(id=>rowMap[id])
- return rows.every(r=>r.kind==='会话摘要')?'会话摘要':rows.some(r=>r.ui)?'界面设计':category(rows[0])
+// Dates from the source conversation take precedence over later imports.
+let bookOrder='first'
+const labelOf=(x,key)=>x.parts.find(pair=>pair[0]===key)?.[1]||''
+const eventType=x=>labelOf(x,'适用范围').match(/^项目历程 · (.+)$/)?.[1]||x.archiveType||''
+const firstDay=x=>x.dates[0]||''
+const eventDay=x=>x.dates.at(-1)||''
+const refNo=x=>x.refs?.[0]||0
+const sourceOrder=(a,b)=>(firstDay(a)||'9999').localeCompare(firstDay(b)||'9999')||refNo(a)-refNo(b)
+const historyText=s=>plain(s).replace(/(\d{4})[.年/-](\d{1,2})[.月/-](\d{1,2})日?/g,(_,y,m,d)=>y+'-'+m.padStart(2,'0')+'-'+d.padStart(2,'0'))
+let returnEvent=null
+function backToEvent(t,x){
+ manualHome(t.scope,'chronicle')
+ const node=Array.from($('details').querySelectorAll('.eventRail article')).find(el=>el.dataset.event===t.key+':'+refNo(x)+':'+x.title)
+ if(node)focusEvent(node)
 }
-function sortedChapters(id){
- return inProject(id).sort((a,b)=>unit(a).localeCompare(unit(b),'zh-CN')||b.latest.localeCompare(a.latest))
+function focusEvent(node){
+ node.tabIndex=-1
+ node.focus({preventScroll:true})
+ node.scrollIntoView({block:'start'})
 }
+const dateText=d=>d?d.replaceAll('-','.'):'日期未记录'
+function indexHistory(){
+ for(const t of data.sessions){
+  if(t.scope==='global'||!t.sections.length)continue
+  // Sessions can be the first (and only) records of a project.
+  if(!byId[t.scope]){
+   const p={id:t.scope,name:t.project,original:t.project,default:t.project,alias:'',desc:'会话档案',icon:'folder',
+    bytes:0,canWrite:false,count:0,cards:0,notes:0,ui:0,review:0,items:0,latest:'',topics:0,finished:0}
+   byId[t.scope]=p;projects.push(p);data.projects.push(p)
+  }
+  const curated=t.sections.some(x=>eventType(x))
+  for(const x of t.sections){
+   x.dates=[...new Set(x.dates)].sort()
+   x.refs=[...new Set(x.refs)].sort((a,b)=>a-b)
+   if(!curated&&firstDay(x))x.archiveType='历史主题'
+  }
+  t.sections.sort(sourceOrder)
+  for(const x of t.sections){
+   if(x.book||!eventType(x)||!byId[t.scope]||t.scope==='global'||!firstDay(x))continue
+   // A historical entry without a current rule remains read-only.
+   const key='archive-'+t.key+'-'+refNo(x)+'-'+t.sections.indexOf(x)
+   const b={key,scope:t.scope,ids:[],links:[],open:[],done:[],name:x.title,question:x.title,steps:[],
+    lead:labelOf(x,'已有结果'),latest:eventDay(x),historyOnly:true}
+   x.book=key
+   data.books.push(b);bookMap[key]=b;byId[t.scope].topics++
+  }
+ }
+}
+function dateBook(b){
+ const first=b.arch.find(({x})=>firstDay(x))?.x
+ const recorded=b.ids.map(id=>rowMap[id].stamp).filter(Boolean).sort()
+ b.origin=first?'会话':recorded.length?'入库':''
+ b.started=first?firstDay(first):recorded[0]?.slice(0,10)||''
+ b.sequence=first?refNo(first):0
+ b.recent=[...b.arch.map(a=>eventDay(a.x)),b.latest?.slice(0,10)].filter(Boolean).sort().at(-1)||''
+}
+function chronOrder(a,b){
+ return (a.started||'9999').localeCompare(b.started||'9999')||a.sequence-b.sequence||
+  (a.latest||'').localeCompare(b.latest||'')||a.name.localeCompare(b.name,'zh-CN')
+}
+function unit(b){return b.started?b.started.slice(0,7).replace('-',' 年 ')+' 月':'日期未记录'}
+function sortedChapters(id){return inProject(id).sort(chronOrder)}
+function projectEvents(id){
+ return data.sessions.filter(t=>t.scope===id).flatMap(t=>t.sections.filter(x=>eventType(x)&&eventDay(x)).map(x=>({x,t})))
+  .sort((a,b)=>eventDay(a.x).localeCompare(eventDay(b.x))||refNo(a.x)-refNo(b.x))
+}
+function eventCard({t,x},single=false){
+ const b=bookMap[x.book]
+ const node=el('article','','eventCard')
+ node.dataset.event=t.key+':'+refNo(x)+':'+x.title
+ const meta=wrap('eventMeta',el('time',dateText(eventDay(x))),el('span',eventType(x),'eventType'))
+ if(firstDay(x)!==eventDay(x))meta.append(el('small','始于 '+dateText(firstDay(x))))
+ if(!single)node.append(meta,el('h3',x.title))
+ else node.append(meta)
+ const intro=labelOf(x,'原要求')||(x.archiveType?labelOf(x,'适用范围'):''),result=labelOf(x,'已有结果'),file=labelOf(x,'相关文件')
+ if(intro)node.append(readable('p',intro))
+ if(result)node.append(wrap('eventOutcome',el('b','当时结果'),readable('p',result)))
+ for(const [key,name] of [['当前做法','当时做法'],['更正','后续更正'],['待核对','待核对'],['下一步','当时计划']]){
+  const value=labelOf(x,key)
+  if(value&&value!==result&&value!==intro)node.append(wrap('eventFiles',el('b',name),readable('p',value)))
+ }
+ if(file)node.append(wrap('eventFiles',el('b','相关文件'),el('span',file)))
+ if(labelOf(x,'例外'))node.append(wrap('eventLimit',el('b','核对时注意'),readable('p',labelOf(x,'例外'))))
+ const links=wrap('eventLinks')
+ if(b&&!b.historyOnly)links.append(btn('查看关联规则 · '+b.name,()=>{returnEvent={t,x};chapter(b)},'flat'))
+ links.append(btn('查看原会话依据',()=>visitSession(t,x.title),'flat'))
+ const source=disclosure('来源与定位',[['会话',t.label],['日期',x.dates.join('、')],['原记录行号',x.refs.join('、')],['依据',labelOf(x,'依据')],['保存位置',x.pending?'本机工作区补录':'本机会话档案']])
+ links.append(source)
+ node.append(links)
+ return node
+}
+function chronology(box,events){
+ const dates=[...new Set(events.map(({x})=>eventDay(x)))]
+ const stats=wrap('eventStats',el('strong',dateText(dates[0])+' — '+dateText(dates.at(-1))),el('span',dates.length+' 天有记录 · '+events.length+' 个节点'))
+ const query=el('input');query.type='search';query.placeholder='查找日期、文件名或功能';query.setAttribute('aria-label','在项目历程中查找')
+ const jump=el('select');jump.setAttribute('aria-label','按日期跳转')
+ const reverse=btn('最早在前',()=>{descending=!descending;reverse.textContent=descending?'最新在前':'最早在前';draw();box.parentElement.scrollTop=0},'flat')
+ let descending=false
+ const rail=wrap('eventRail'),hits=el('span','','eventHits')
+ hits.setAttribute('role','status')
+ const controls=wrap('eventTools',query,jump,reverse)
+ box.append(stats,controls,hits,rail)
+ const cards=events.map(e=>({date:eventDay(e.x),node:eventCard(e),text:historyText([e.x.title,...e.x.parts.flat(),...e.x.dates,...e.x.dates.flatMap(d=>[d.slice(5).replace('-','.'),Number(d.slice(5,7))+'月'+Number(d.slice(8))+'日']),bookMap[e.x.book]?.name].join(' '))}))
+ const shortcuts=wrap('milestones')
+ const milestones=['安装修复','界面预览','全局设计','项目交接','逐页选型','架构升级']
+ for(const type of milestones){
+  const i=events.findIndex(({x})=>eventType(x)===type)
+  if(i<0)continue
+  const shortcut=btn(type,()=>{
+   if(query.value){query.value='';draw()}
+   focusEvent(cards[i].node)
+  },'flat')
+  shortcut.title=dateText(cards[i].date)+' · '+events[i].x.title
+  shortcuts.append(shortcut)
+ }
+ if(shortcuts.children.length>=2)stats.after(shortcuts)
+ function draw(){
+  const words=query.value.trim().split(/\s+/).map(historyText)
+  const filtered=cards.filter(item=>words.every(w=>item.text.includes(w)))
+  if(descending)filtered.reverse()
+  const groups=new Map()
+  jump.replaceChildren(el('option','跳到日期…'))
+  for(const item of filtered){
+   if(!groups.has(item.date)){
+    const section=el('section','','eventDay')
+    section.tabIndex=-1
+    groups.set(item.date,section)
+    const option=el('option',dateText(item.date));option.value=item.date;jump.append(option)
+   }
+   groups.get(item.date).append(item.node)
+  }
+  rail.replaceChildren(...groups.values())
+  hits.textContent=query.value.trim()?(filtered.length?'找到 '+filtered.length+' 个节点':'未找到匹配项，请更换关键词。'):''
+  hits.hidden=!hits.textContent
+ }
+ jump.onchange=()=>{
+  const section=groupsByIndex()
+  if(section)focusEvent(section)
+  jump.selectedIndex=0
+ }
+ function groupsByIndex(){return rail.children[jump.selectedIndex-1]}
+ query.oninput=()=>{draw();box.parentElement.scrollTop=0}
+ draw()
+}
+
 const stepNo=n=>String(n+1).padStart(2,'0')
 const designItems=b=>partsOf(b).filter(({x})=>x.id[0]==='d')
 function chapter(b,view=''){
  returnKey=b.key;jumpView=view;projectSelected=b.scope;go(b.scope,'',b.key)
  if(matchMedia('(max-width:740px)').matches)$('details')?.scrollIntoView({block:'start'})
 }
-function manualHome(id,view=''){
+function manualHome(id,view='auto'){
  projectSelected=id;manualSection=view;go('manuals')
 }
 function desk(){
+ returnEvent=null
  const available=projects.filter(p=>inProject(p.id).length)
  const p=available.find(p=>p.id===projectSelected)||available[0]
  if(!p){
@@ -432,21 +572,30 @@ function desk(){
   return
  }
  projectSelected=p.id
- const list=sortedChapters(p.id),notes=ordered(list.flatMap(datedNotes)),designs=list.flatMap(designItems)
+ const list=sortedChapters(p.id),notes=ordered(list.flatMap(datedNotes)).reverse(),designs=list.flatMap(designItems)
  const open=list.reduce((a,b)=>a+b.open.length,0),done=list.reduce((a,b)=>a+b.done.length,0)
- const hdr=top('manuals',''),tabs=wrap('buttons')
+ const events=projectEvents(p.id)
+ if(manualSection==='auto'||(manualSection==='chronicle'&&!events.length))manualSection=events.length?'chronicle':''
+ const hdr=top('manuals',''),tabs=wrap('buttons historyTabs')
  if(manualSection==='drawings'&&!designs.length)manualSection=''
- for(const [k,label] of [['','详细手册'],['catalog','章节目录'],['plan','进度与待办'],['story','会话与更正'],['drawings','设计图索引']]){
-  if(k==='drawings'&&!designs.length)continue
-  tabs.append(btn(label,()=>{manualSection=k;desk()},k===manualSection?'active':''))}
+ for(const [k,label] of [['chronicle','项目历程'],['','详细手册'],['catalog','章节目录'],['plan','进度与待办'],['story','会话与更正'],['drawings','设计图索引']]){
+  if(k==='chronicle'&&!events.length||k==='drawings'&&!designs.length)continue
+  const tab=btn(label,()=>{manualSection=k;returnKey='';desk()},k===manualSection?'active':'')
+  tab.setAttribute('aria-pressed',String(k===manualSection))
+  tabs.append(tab)}
  const left=wrap(''),right=el('section');left.id='list';right.id='details'
  $('body').classList.add('libraryView')
  $('body').replaceChildren(hdr,wrap('filters',tabs),wrap('split bookSplit readingDesk projectShelf',wrap('left',left),right))
  for(const item of available){
   const books=inProject(item.id)
-  const a=btn('',()=>{projectSelected=item.id;manualSection='';returnKey='';desk()},item.id===p.id?'active':'')
+  const a=btn('',()=>{projectSelected=item.id;manualSection='auto';returnKey='';desk()},item.id===p.id?'active':'')
   a.setAttribute('aria-current',String(item.id===p.id))
-  a.append(el('strong',item.name),el('small',books.length+' 章'))
+  const history=projectEvents(item.id)
+  const name=wrap('projectName',el('strong',item.name))
+  if(history.length)name.append(el('small',dateText(eventDay(history[0].x))+' 起'))
+  if(history.length)name.lastChild.append('  ·  '+books.length+' 章')
+  a.append(name)
+  if(!history.length)a.append(el('small',books.length+' 章'))
   left.append(a)}
  const box=wrap('content reader article handbook')
  right.append(box)
@@ -454,6 +603,11 @@ function desk(){
  if(open)head.append(btn('待核对 '+open,()=>{manualSection='plan';desk()},'pendingCount'))
  if(done)head.append(btn('已有结果 '+done,()=>{manualSection='plan';desk()},'doneCount'))
  box.append(head)
+ if(manualSection==='chronicle'){chronology(box,events);return}
+ if(manualSection==='drawings'&&events.length){
+  const explain=wrap('line',el('small','图号按设计选型编号排列','meta'),btn('从项目起点阅读',()=>manualHome(p.id,'chronicle'),'flat'))
+  box.append(explain)
+ }
  if(manualSection==='plan'){
   for(const [field,title] of [['open','待核对的事项'],['done','已经有依据的结果']]){
    box.append(el('h3',title,'sectionTitle '+(field==='open'?'pendingTitle':'checkedTitle')))
@@ -473,8 +627,8 @@ function desk(){
   if(!sources.some(t=>t.sections.length)&&!notes.length)box.append(el('p','没有关联的会话摘要。请从章节目录查看已保存的规则及来源。','info'))
   for(const t of sources){
    box.append(wrap('line',el('h3',t.label,'sectionTitle'),btn('按会话查看',()=>visitSession(t),'flat')))
-   for(const x of [...t.sections].sort((a,b)=>String(b.dates.at(-1)).localeCompare(a.dates.at(-1)))){
-    const item=wrap('docJob',el('small',x.dates.join('、')+(x.pending?'  ·  待合入':''),'meta'),el('h3',x.title))
+   for(const x of [...t.sections].sort(sourceOrder)){
+    const item=wrap('docJob',el('small',x.dates.join('、')+(x.pending?'  ·  本机补录':''),'meta'),el('h3',x.title))
     item.append(fieldSheet(x.parts.map(([k,v])=>[({当前做法:'当时做法',待核对:'当时待核对'})[k]||k,v])))
     if(bookMap[x.book])item.append(btn('查看本章 · '+bookMap[x.book].name,()=>chapter(bookMap[x.book]),'flat'))
     box.append(item)}}
@@ -486,8 +640,11 @@ function desk(){
   box.append(el('p','图中含备选方案，以文字定稿为准。','info'))
   for(const {r,x} of designs.sort((a,b)=>+a.x.id.slice(1)-b.x.id.slice(1))){
    const b=bookMap[r.book]
-   const a=btn('',()=>{chapter(b,'design');locate(x.id)},'indexLine')
-   a.append(el('b',x.id.slice(1).padStart(3,'0')),wrap('',el('strong',x.title),el('span',x.body)),el('small',x.picture?'看图 ›':'已跳过'))
+   const a=wrap('indexLine imageRow',el('b',x.id.slice(1).padStart(3,'0')),
+    wrap('',el('strong',x.title),el('span',x.body)),
+    btn('查看规则 ›',()=>{chapter(b,'design');locate(x.id)},'flat'))
+   if(x.picture)a.append(previewImage(r,x))
+   else a.children[1].append(el('small',x.level||'无配图'))
    box.append(a)}
   findOnPage(box,'输入图稿编号、页面或控件名')
   return}
@@ -504,6 +661,7 @@ function desk(){
   const control=btn('',()=>chapter(b),'indexLine')
   control.id='chapter-'+b.key
   control.append(el('b',stepNo(i)),wrap('',el('strong',b.name),focusLine(b,'span','cue')))
+  if(b.started)control.children[1].prepend(el('span',dateText(b.started)+' · '+b.origin,'chapterStamp'))
   if(b.open.length){
    const link=btn('待核对 '+b.open.length,()=>chapter(b,'progress'),'pendingCount')
    link.setAttribute('aria-label',b.name+' · 待核对 '+b.open.length)
@@ -511,7 +669,10 @@ function desk(){
   }else{
    control.append(el('small','›','nextMark'))
    box.append(control)}
-  if(!manualSection)inlineManual(b,box)
+  if(!manualSection){
+   if(b.historyOnly)box.append(eventCard(b.arch[0],true))
+   else inlineManual(b,box)
+  }
  })
  if(returnKey&&list.some(b=>b.key===returnKey)){
   select.value=returnKey
@@ -594,28 +755,151 @@ function linkBack(x,block){
   if(used.size>=3)break}
  if(links.childNodes.length)block.append(links)
 }
-function photoButton(r,x){
- return btn('查看第 '+x.id.slice(1)+' 项原图',async()=>{
-  const viewer=$('photo')
-  $('caption').textContent=x.title+'   /   '+x.where
-  $('canvasArea').replaceChildren(el('p','正在读取本机原图…'))
-  $('imageNote').textContent=x.body+'  图中数字仅作设计示例。'
-  viewer.showModal()
-  const serial=viewer.dataset.target=x.id
+// Share a bounded queue across the handbook, the index and record details.
+const waitingImages=new Set()
+let loadingImages=0
+function fillImageSlots(){
+ while(loadingImages<2&&waitingImages.size){
+  const preview=waitingImages.values().next().value
+  waitingImages.delete(preview)
+  if(!preview.isConnected||!preview.near)continue
+  loadingImages++
+  preview.load().finally(()=>{loadingImages--;fillImageSlots()})
+ }
+}
+const nearPage=new IntersectionObserver(entries=>{
+ for(const {target,isIntersecting} of entries){
+  if(isIntersecting&&target.isConnected)target.request()
+  else target.release()
+ }
+},{rootMargin:'420px 0px'})
+
+async function drawDiagram(data,label,screenWidth=0){
+ let node
+
+ const blob=new Blob([Uint8Array.from(atob(data.content),v=>v.charCodeAt(0))],{type:'image/png'})
+ const bitmap=await createImageBitmap(blob)
+ try{
+  node=el('canvas')
+  const limit=screenWidth?Math.min(1800,Math.ceil(screenWidth*Math.min(devicePixelRatio||1,2))):bitmap.width
+  node.width=Math.min(bitmap.width,limit)
+  node.height=Math.max(1,Math.round(bitmap.height*node.width/bitmap.width))
+  const ctx=node.getContext('2d')
+  ctx.imageSmoothingQuality='high'
+  ctx.drawImage(bitmap,0,0,node.width,node.height)
+ }finally{bitmap.close()}
+ node.setAttribute('role','img')
+ node.setAttribute('aria-label',label)
+ return node
+}
+
+class DiagramPreview extends HTMLElement{
+ setup(r,x){
+  this.params={...refs(r),key:x.id}
+  this.label='第 '+x.id.slice(1)+' 项 · '+x.title
+  this.button=btn('',()=>this.failed?this.request():openOriginal(r,x),'imagePreview')
+  this.button.style.aspectRatio=x.ratio||'1.78'
+  this.button.setAttribute('aria-label','放大查看'+this.label)
+  this.button.setAttribute('aria-haspopup','dialog')
+  this.append(this.button)
+  return this
+ }
+ connectedCallback(){nearPage.observe(this)}
+ disconnectedCallback(){nearPage.unobserve(this);this.release()}
+ request(){
+  if(this.near&&!this.failed)return
+  this.near=true
+  this.failed=false
+  this.button.disabled=true
+  this.button.setAttribute('aria-busy','true')
+  this.button.setAttribute('aria-label','放大查看'+this.label)
+  this.button.replaceChildren(el('span','正在载入图稿…','previewStatus'))
+  waitingImages.add(this)
+  fillImageSlots()
+ }
+ release(){
+  this.near=false
+  this.ticket=null
+  waitingImages.delete(this)
+  this.button.replaceChildren()
+ }
+ async load(){
+  const ticket=this.ticket={}
+  const current=()=>this.ticket===ticket&&this.isConnected
   try{
-   const data=await api('diagram',{...refs(r),key:x.id})
-   const pic=await createImageBitmap(new Blob([Uint8Array.from(atob(data.content),v=>v.charCodeAt(0))],{type:'image/png'}))
-   if(!viewer.open||viewer.dataset.target!==serial){pic.close();return}
-   const canvas=el('canvas')
-   canvas.width=pic.width;canvas.height=pic.height;canvas.setAttribute('aria-label',x.title)
-   canvas.getContext('2d').drawImage(pic,0,0);pic.close()
-   $('canvasArea').replaceChildren(canvas);$('zoom').textContent='原始大小'
-  }catch(e){$('canvasArea').replaceChildren(el('p',e.message||'原图暂不可用。'))}
- },'photoBtn')
+   const data=await api('diagram',this.params)
+   if(!current())return
+   const node=await drawDiagram(data,this.label,Math.max(320,this.button.clientWidth))
+   if(!current())return
+   this.button.replaceChildren(node)
+  }catch(e){
+   if(!current())return
+   this.failed=true
+   const message=(e.message||'图片暂不可用')+' · 重试'
+   this.button.setAttribute('aria-label',message)
+   this.button.replaceChildren(el('span',message,'previewStatus'))
+  }finally{
+   if(current()){
+    this.button.disabled=false
+    this.button.removeAttribute('aria-busy')
+   }
+  }
+ }
+}
+customElements.define('diagram-preview',DiagramPreview)
+function previewImage(r,x){return el('diagram-preview').setup(r,x)}
+function pictureGrid(items,box){
+ const groups=new Map()
+ for(const item of items){
+  const {x}=item
+  if(!x.picture)continue
+  const key=x.imageGroup||x.id
+  if(!groups.has(key))groups.set(key,[])
+  groups.get(key).push(item)
+ }
+ if(!groups.size)return
+ const grid=wrap('pictureGrid')
+ for(const group of groups.values()){
+  const {r,x}=group[0]
+  const figure=el('figure'),caption=el('figcaption')
+  for(const item of group){
+   const id=item.x.id.slice(1).padStart(3,'0')
+   caption.append(wrap('pictureLabel',el('b',id),el('span',item.x.title)))
+  }
+  figure.append(previewImage(r,x),caption)
+  grid.append(figure)
+ }
+ box.append(grid)
+}
+let imageTicket
+async function openOriginal(r,x){
+ const viewer=$('photo'),ticket=imageTicket={}
+ const current=()=>viewer.open&&imageTicket===ticket
+ $('caption').textContent=x.title+(x.where?'  /  '+x.where:'')
+ $('imageNote').textContent=x.body||''
+ $('canvasArea').replaceChildren(el('p','正在读取本机原图…'))
+ $('zoom').textContent='原始大小'
+ $('zoom').disabled=true
+ viewer.showModal()
+ try{
+  const data=await api('diagram',{...refs(r),key:x.id})
+  if(!current())return
+  const node=await drawDiagram(data,x.title)
+  if(!current())return
+  $('canvasArea').replaceChildren(node)
+  $('zoom').disabled=false
+ }catch(e){
+  if(current())$('canvasArea').replaceChildren(el('p',e.message||'原图暂不可用。'))
+ }
 }
 $('zoom').onclick=()=>{const c=$('canvasArea').querySelector('canvas,svg');if(c)$('zoom').textContent=c.classList.toggle('zoomed')?'适应窗口':'原始大小'}
 $('dismiss').onclick=()=>$('photo').close()
-$('photo').onclose=()=>{$('canvasArea').replaceChildren();$('photo').dataset.target=''}
+$('photo').onclose=()=>{
+ if($('photo').open)return
+ imageTicket=null
+ $('canvasArea').replaceChildren()
+}
+
 let manualIndex=new Map()
 function pageDetails(r,x){
  const card=wrap('instruction handEntry')
@@ -624,7 +908,7 @@ function pageDetails(r,x){
  const title=design?'第 '+x.id.slice(1)+' 项 · '+x.title:x.id[0]==='s'?x.title:r.heading
  card.append(el('h3',title))
  card.append(el('p',design?x.where:x.where?.endsWith('.md')?'规范文件 · '+x.where:x.where||'','where'))
- if(design&&x.picture)card.append(photoButton(r,x))
+ if(design&&x.picture)card.append(previewImage(r,x))
  const data=[[(design?(x.picture?'定稿要求':'当时决定'):'具体要求'),x.body],['例外与风险',x.issue],
   [design?'怎样检查':'操作示例',x.sample],['当时核对范围',x.observed]]
  if(x.level)card.append(el('small',x.level,'evidenceLevel'))
@@ -663,14 +947,17 @@ function books(){
    list=list.filter(x=>weight(x)>=.6*best)
   }
  }
- else if(p){const order=sortedChapters(p.id);list.sort((a,b)=>order.indexOf(a)-order.indexOf(b))}
- else if(!['done','review'].includes(scope))list.sort((a,b)=>b.latest.localeCompare(a.latest))
+ else list.sort(bookOrder==='first'?chronOrder:(a,b)=>b.recent.localeCompare(a.recent)||chronOrder(a,b))
+ const orderMenu=scope==='search'?null:paneFilter([['first','时间 · 从早到晚'],['last','时间 · 最近更新']],bookOrder,k=>{
+  bookOrder=k;bookId='';listOnly=true;books()
+ },'按时间排序')
+ if(orderMenu)orderMenu.classList.add('bookOrder')
  const statusMenu=opts.length?paneFilter(opts,mode,k=>{bookId='';mode=k;listOnly=true;books()},'按状态筛选'):null
  const left=wrap(''),reader=el('section');left.id="list";reader.id="details"
  const current=list.find(b=>b.key===bookId)||list[0]
  const summaryField=scope==='review'||mode==='open'?'open':scope==='done'||mode==='done'?'done':''
  const count=(summaryField?list.reduce((n,b)=>n+b[summaryField].length,0)+' 项 · ':'')+list.length+' 篇'
- workspace(p&&scope!=='global'?'项目章节':title(scope),count,left,reader,[chooseProject,statusMenu],actions,null,
+ workspace(p&&scope!=='global'?'项目章节':title(scope),count,left,reader,[chooseProject,statusMenu,orderMenu],actions,null,
   !!current&&listOnly&&!(scope==='search'&&list.length===1))
  if(!current){
   const reset=btn(chooseProject&&libraryScope||mode?'清除筛选':'查看全部主题',()=>{
@@ -679,16 +966,22 @@ function books(){
   emptyReader('没有匹配的主题','换个关键词，或检查项目与状态筛选。',reset);return}
  let groupName=''
  for(const b of list){
-  if(p&&scope!=='global'&&unit(b)!==groupName){groupName=unit(b);left.append(el('h2',groupName,'groupName'))}
+  if(p&&scope!=='global'&&bookOrder==='first'&&unit(b)!==groupName){groupName=unit(b);left.append(el('h2',groupName,'groupName'))}
   const pick=btn('',()=>{openBook(b);changePane(false)})
   pick.dataset.book=b.key
   let hint=scope==='review'||mode==='open'?rowMap[b.open[0]].why:scope==='done'||mode==='done'?b.done[0].text:b.lead
   const status=scope==='review'||mode==='open'||scope==='done'||mode==='done'
-  if(!p)pick.append(el('span',byId[b.scope].name,'listMeta'))
+  const date=bookOrder==='last'&&scope!=='search'?b.recent:b.started
+  const label=bookOrder==='last'&&scope!=='search'?'更新':b.origin
+  const stamp=date?[dateText(date),label].join(' · '):'日期未记录'
+  pick.append(el('span',(p?'':byId[b.scope].name+'  /  ')+stamp,'dateStamp'))
   pick.append(el('strong',b.name))
   if(status)pick.append(el('span',hint,'excerpt'))
   else if(scope==='search')pick.append(resultPreview(b))
-  else if(!p)pick.append(el('span',b.focus?b.focus.replace(/[【】]/g,''):b.question,'excerpt'))
+  else{
+   const desc=[b.focus,b.question,b.lead].find(v=>v&&plain(v)!==plain(b.name))
+   if(desc)pick.append(el('span',desc.replace(/[【】]/g,''),'excerpt'))
+  }
   if(b.open.length||b.done.length)pick.append(badges(b))
   left.append(pick)}
  openBook(current,jumpView);jumpView=''
@@ -701,8 +994,9 @@ const chapterMap=b=>data.sessions.flatMap(t=>t.sections.filter(x=>x.book===b.key
 function prepareIndex(){
  manualIndex=new Map()
  for(const b of data.books){
-  const sources=chapterMap(b)
+  const sources=chapterMap(b).sort((a,b)=>sourceOrder(a.x,b.x))
   b.arch=sources
+  dateBook(b)
   const details=partsOf(b)
   for(const item of details)manualIndex.set(item.x.id,item)
   b.handtext=plain([b.walk?.title,...(b.walk?.rows||[]).flat(),(b.focus||'').replace(/[【】]/g,''),...b.steps,...details.map(({x})=>fieldText(x))].join(' / '))
@@ -776,7 +1070,7 @@ function progressNote(r){
 }
 function historyBlock(b,box){
  if(!b.arch.length)return
- const current=[...b.arch].sort((a,b)=>textScore(b.x.title+b.x.parts.flat().join(''))-textScore(a.x.title+a.x.parts.flat().join(''))||String(b.x.dates.at(-1)).localeCompare(a.x.dates.at(-1)))
+ const current=[...b.arch].sort((a,b)=>textScore(b.x.title+b.x.parts.flat().join(''))-textScore(a.x.title+a.x.parts.flat().join(''))||sourceOrder(a.x,b.x))
  box.append(el('h3','当时为什么这样定','sectionTitle'),el('p','历史记录仅代表当时情况。','info'))
  for(const {x,t} of current){
   let details=el('details','','past')
@@ -826,7 +1120,9 @@ function inlineManual(b,box){
  if(pairs.length)shelf.append(deepRows(pairs))
  const nav=wrap('quickChapters')
  nav.append(btn('进入本章 ›',()=>chapter(b),'flat'))
- const ds=designItems(b).length
+ const drawings=designItems(b)
+ pictureGrid(drawings,shelf)
+ const ds=drawings.length
  if(ds)nav.append(btn('设计细节 '+ds,()=>chapter(b,'design'),'flat'))
  if(b.arch.length)nav.append(btn('会话更正 '+b.arch.length,()=>chapter(b,'history'),'flat'))
  if(datedNotes(b).length)nav.append(btn('核对记录',()=>chapter(b,'progress'),'flat'))
@@ -852,10 +1148,10 @@ function fullGuide(b,box,entries,ordinary,notes,designs){
   group('页面与控件',...list.map(({r,x})=>{
    const title=x.id.slice(1).padStart(3,'0')+'  '+x.title
    const line=wrap('line',el('h4',title))
-   if(x.picture)line.append(photoButton(r,x))
-   else line.append(el('b','无配图','edge'))
+   if(!x.picture)line.append(el('b','无配图','edge'))
    const card=wrap('drawingDetail',line,readable('p',x.body))
    card.id='manual-'+x.id
+   if(x.picture)card.append(previewImage(r,x))
    if(x.issue)card.append(readable('p',x.issue))
    if(r.personal.memo)card.append(el('p',r.personal.memo,'memo'))
    return card
@@ -877,7 +1173,7 @@ function fullGuide(b,box,entries,ordinary,notes,designs){
   }
   group('历次核对结果',...records)
  }
- const history=[...b.arch].sort((a,b)=>String(b.x.dates.at(-1)).localeCompare(a.x.dates.at(-1)))
+ const history=[...b.arch].sort((a,b)=>sourceOrder(a.x,b.x))
  if(history.length)group('旧会话与更正',...history.map(({x,t})=>{
   const title=wrap('line',el('h4',x.title),btn('查看会话',()=>visitSession(t,x.title),'flat'))
   const pairs=x.parts.map(([k,v])=>[({当前做法:'当时做法',已有结果:'当时结果',下一步:'当时计划',待核对:'当时待核对'})[k]||k,v])
@@ -906,6 +1202,7 @@ function openBook(b,view=''){
  const rules=rows.filter(r=>r.kind!=='会话摘要')
  const applying=scope==='review'||scope==='done'||mode==='open'||mode==='done'
  const designs=designItems(b)
+ if(!view&&scope==='search'&&filter&&b.arch.some(({x})=>plain(x.title).includes(plain(filter)))&&!plain(b.name).includes(plain(filter)))view='history'
  if(!view)view=applying?'progress':(designs.length&&filter&&(manualNumber()||/看图|设计图|图稿|定稿/.test(filter))?'design':'guide')
  if(view==='design'&&!designs.length)view='guide'
  readingView=view
@@ -913,8 +1210,14 @@ function openBook(b,view=''){
  const box=wrap('content reader article')
  section.replaceChildren(box);section.scrollTop=0
  const project=byId[b.scope].name
- const where=b.scope==='global'?el('span','跨项目通用'):btn(scope===b.scope?'‹ 返回手册目录':'‹ '+project+'  /  手册目录',()=>{returnKey=b.key;manualHome(b.scope,'catalog')},'flat')
- readerTitle(box,b.name,where)
+ const fromEvent=returnEvent?.x.book===b.key&&scope===b.scope?returnEvent:null
+ if(!fromEvent)returnEvent=null
+ const where=fromEvent?btn('‹ 回到项目历程',()=>backToEvent(fromEvent.t,fromEvent.x),'flat'):b.scope==='global'?el('span','跨项目通用'):btn(scope===b.scope?'‹ 返回手册目录':'‹ '+project+'  /  手册目录',()=>{returnKey=b.key;manualHome(b.scope,'catalog')},'flat')
+ readerTitle(box,b.name,where,b.started?(b.origin==='会话'?'首次记录 ':'入库 ')+dateText(b.started):'')
+ if(b.historyOnly){
+  box.append(eventCard(b.arch[0],true),btn('回到项目历程',()=>backToEvent(b.arch[0].t,b.arch[0].x),'flat'))
+  return
+ }
  const tabs=wrap('readtabs')
  for(const [k,label] of [['guide','操作与规则'],['design','设计图稿 '+designs.length],['progress',b.open.length?'进度 · 待核对 '+b.open.length:'进度与核对'],['history','历史与更正'],['source','全部依据']]){
   if(k==='design'&&!designs.length)continue
@@ -965,7 +1268,7 @@ function openBook(b,view=''){
  }else if(view==='history'){
   historyBlock(b,box)
   if(notes.length)box.append(el('h3','保存过的工作进度','sectionTitle'))
-  for(const r of notes)box.append(progressNote(r))
+  for(const r of [...notes].reverse())box.append(progressNote(r))
  }else{
   if(!b.changed&&b.lead)box.append(el('p',b.lead,'standfirst'))
   for(const r of ordered(rows)){
@@ -1041,6 +1344,7 @@ async function detail(item){
  if(r.why&&r.active)box.append(el('p','待核对 · '+r.why,'callout'))
  if(r.personal.memo)box.append(el('p','我的备注\n'+r.personal.memo,'memo'))
  box.append(fieldSheet(r.parts))
+ pictureGrid((r.manual||[]).map(x=>({r,x})),box)
  if(r.terms.length)box.append(disclosure('看不懂的词（'+r.terms.length+'）',r.terms))
  box.append(disclosure('查看原文和出处',[['原始项目名',p.original],['标题',r.title],...Object.entries(r.fields)]))
  let actions=wrap('buttons actions')
@@ -1075,6 +1379,7 @@ async function refresh(msg=''){
  const request=++refreshId,newdata=await api('space')
  if(request!==refreshId)return
  data=newdata;bookMap=Object.fromEntries(data.books.map(b=>[b.key,b]));rowMap=Object.fromEntries(data.rows.map(r=>[r.id,r]));projects=data.projects.filter(x=>x.id!=='global');byId=Object.fromEntries(data.projects.map(x=>[x.id,x]))
+ indexHistory()
  prepareIndex()
  if(!byId[scope]&&!sections[scope])scope='manuals'
  render();if(msg)say(msg)}

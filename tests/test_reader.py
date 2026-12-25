@@ -28,6 +28,7 @@ class Reader(unittest.TestCase):
         with patch.dict(os.environ, CODEX_HOME=str(self.home)):
             self.g = module["engine"]()
         self.reader = module["Space"](self.g)
+        self.version = module["content_version"]
         self.project = "a" * 24
 
     def card(self, scope, body, stage="已确认"):
@@ -82,3 +83,35 @@ class Reader(unittest.TestCase):
             self.reader.call("mark", dict(mark, ver="stale"))
         with self.assertRaises(ValueError):
             self.reader.call("diagram", dict(key="../unknown"))
+
+    def test_preview_links_keep_images_local_and_reject_changes(self):
+        import base64
+        import hashlib
+        self.card(self.project, "查看按钮布局")
+        row = self.reader.scan()["rows"][0]
+        pin = self.version(self.reader.rows[row["id"]])
+        # Minimal PNG used only in the temporary test directory.
+        sample = base64.b64decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=")
+        folder = self.g.private(self.reader.prefs/"images")
+        path = folder/"demo.png"
+        path.write_bytes(sample)
+        digest = hashlib.sha256(sample).hexdigest()
+        items = [dict(id=k, title="示例", file="demo.png", sha=digest) for k in ("d1", "d2")]
+        items.append(dict(id="d3", title="未配图"))
+        manual = {row["id"]: dict(scope=self.project, pin=pin, items=items)}
+        self.g.atomic(self.reader.prefs/"manual.json", self.g.dump(manual))
+        page = self.reader.scan()
+        first, second, third = page["rows"][0]["manual"]
+        self.assertEqual(first["ratio"], 1)
+        self.assertEqual(first["imageGroup"], second["imageGroup"])
+        self.assertNotIn("picture", third)
+        for private in ("demo.png", digest, "iVBORw0KGgo"):
+            self.assertNotIn(private, json.dumps(page))
+        ref = dict(key="d1", id=row["id"], ver=row["ver"])
+        self.assertEqual(base64.b64decode(self.reader.call("diagram", ref)["content"]), sample)
+        with self.assertRaises(ValueError):
+            self.reader.call("diagram", dict(ref, ver="old"))
+        self.assertIsNone(self.reader.image_ratio("../demo.png"))
+        path.write_bytes(b"updated")
+        with self.assertRaises(ValueError):
+            self.reader.call("diagram", ref)
