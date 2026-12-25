@@ -240,7 +240,7 @@ def library_install(g, desktop=None):
     if not content.startswith("---\nname: context-guard\n") or g.VERSION not in content:
         raise ValueError("技能版本与程序不一致。")
     previous=g.contents(filename)
-    known={"7a8d23b20f46c06529148329dd5f9e0576e668b735fcf5aad06be155b419af1b","9464dbada3bccecab73a949d2dbe17ba8a10b337ad812230c44beed393e56134","042bd16fdbda514d976f5c8f745b545816c70be3f3234dfa991bfce59b0bd8ee","1fb83e08507ba6653423f703b2c5f4b7f775ed88251aac2d70d230e96e91abc8"}
+    known={"9321872cbbdb1b3cea786b5cf2e176c5df542be004324356df7bc2a515bbad82","7a8d23b20f46c06529148329dd5f9e0576e668b735fcf5aad06be155b419af1b","9464dbada3bccecab73a949d2dbe17ba8a10b337ad812230c44beed393e56134","042bd16fdbda514d976f5c8f745b545816c70be3f3234dfa991bfce59b0bd8ee","1fb83e08507ba6653423f703b2c5f4b7f775ed88251aac2d70d230e96e91abc8"}
     if previous and previous!=content and hashlib.sha256(previous.encode()).hexdigest() not in known:
         print("保留自定义 context-guard 技能，未覆盖。")
     elif previous!=content:
@@ -253,7 +253,16 @@ def library_install(g, desktop=None):
         g.atomic(filename,content)
         if g.contents(filename)!=content:
             raise ValueError("全局技能未能回读。")
+    if g.contents(filename)==content:
         print("已核对全局 context-guard 技能。")
+    try:
+        desktop_entry(g,source,desktop)
+    except (OSError,ValueError):
+        print("未能更新桌面入口，已保留原配置。请使用包内 Memory-Center 启动文件。")
+
+
+def desktop_entry(g, source, desktop):
+    """Only the optional shortcut touches the desktop."""
     if desktop is None:
         if g.HOME!=(Path.home()/".codex").absolute():
             print("自定义目录可使用包内 Memory-Center 启动文件。")
@@ -361,7 +370,7 @@ def run(g, action=None):
         try:
             library_install(g)
         except (ValueError,OSError) as exc:
-            print("请核对全局技能或桌面写入权限，仍可用包内 Memory-Center。",type(exc).__name__)
+            print("全局技能写入失败，请核对 Codex 用户目录中 skills 文件夹的权限。")
             return 2
     review(g, find_cli(), interactive)
     return 0

@@ -103,7 +103,7 @@ class Installer(unittest.TestCase):
         proc=subprocess.run(cmd,cwd=self.unpack,env=env,capture_output=True,stdin=subprocess.DEVNULL,
                             timeout=180,encoding="utf-8",errors="replace")
         self.assertEqual(proc.returncode,0,proc.stdout+proc.stderr)
-        self.assertEqual((home/"context-guard/guard.py").read_bytes(),(ROOT/"guard.py").read_bytes())
+        self.assertEqual((home/"context-guard/guard.py").read_bytes(),(self.unpack/"support/guard.py").read_bytes())
         self.assertTrue((home/"skills/context-guard/SKILL.md").is_file())
         self.assertTrue((home/"skills/context-organize/SKILL.md").is_file())
         self.assertFalse((home/"context-guard/records").exists())
@@ -113,6 +113,23 @@ class Installer(unittest.TestCase):
         if portable:
             self.assertIn("python-3.13.18",str(hooks))
         return hooks
+
+    def test_desktop_denial_leaves_verified_skill(self):
+        launcher=runpy.run_path(str(self.unpack/"support/launch.py"))
+        main=launcher["library_install"]
+        def blocked(*args):
+            raise PermissionError("desktop")
+        log=StringIO()
+        with patch.dict(os.environ,CODEX_HOME=str(self.home)), patch.dict(main.__globals__,desktop_entry=blocked), redirect_stdout(log):
+            g=launcher["load_engine"]()
+            g.configure()
+            main(g)
+            main(g)
+        self.assertIn("已核对全局",log.getvalue())
+        self.assertIn("包内 Memory-Center",log.getvalue())
+        self.assertNotIn("PermissionError",log.getvalue())
+        self.assertEqual((self.home/"skills/context-guard/SKILL.md").read_bytes(),
+                         (self.unpack/"support/context-guard/SKILL.md").read_bytes())
 
     def test_quick_is_noninteractive(self):
         self.assertEqual(self.quick(),self.quick())

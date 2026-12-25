@@ -44,7 +44,9 @@ set "CG_URL=https://github.com/astral-sh/python-build-standalone/releases/downlo
  "if (Test-Path -LiteralPath $cache -PathType Leaf) {Copy-Item -LiteralPath $cache -Destination $tgz} else {" ^
  "try {Invoke-WebRequest -UseBasicParsing -Uri $env:CG_URL -OutFile $tgz -TimeoutSec 600} catch {" ^
  "Invoke-WebRequest -UseBasicParsing -Uri ('https://api.github.com/repos/astral-sh/python-build-standalone/releases/assets/'+$env:CG_ASSET) -Headers @{Accept='application/octet-stream'} -OutFile $tgz -TimeoutSec 600}};" ^
- "if ((Get-FileHash -LiteralPath $tgz -Algorithm SHA256).Hash -ne $env:CG_DIGEST) {throw 'Runtime checksum mismatch'};" ^
+ "$hasher=[System.Security.Cryptography.SHA256]::Create(); $stream=[IO.File]::OpenRead($tgz);" ^
+ "try {$digest=[BitConverter]::ToString($hasher.ComputeHash($stream)).Replace('-','')} finally {$stream.Dispose(); $hasher.Dispose()};" ^
+ "if ($digest -ne $env:CG_DIGEST) {throw 'Runtime checksum mismatch'};" ^
  "& (Join-Path $env:SystemRoot 'System32\tar.exe') -xzf $tgz -C $tmp; if ($LASTEXITCODE) {throw 'Runtime extraction failed'};" ^
  "& (Join-Path $tmp 'python\python.exe') -I -B -c 'import sqlite3,sys;sys.exit(sys.version_info[:3]!=(3,13,18))'; if ($LASTEXITCODE) {throw 'Runtime test failed'};" ^
  "[IO.Directory]::Move((Join-Path $tmp 'python'),$env:CG_RUNTIME)" ^

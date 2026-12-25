@@ -1,10 +1,10 @@
-# Context Guard 2.6.0
+# Context Guard 2.6.1
 
 让 Codex 在长任务里记住关键决定、验证结果和下一步。换设备时可以只带走一份精简摘要。
 
 **[下载安装包 · Windows / Mac / Linux](https://github.com/YangLing-xvil/context-guard/raw/main/downloads/Context-Guard.zip)**　 ·　[网页和手机直接使用](#网页和手机直接使用)　 ·　[我已经装过了](#我已经装过了)
 
-[2.6.0 升级与检查](docs/guide.md#从早期版本升级) · [安装包内的使用说明](installer/使用说明.txt) · [版本变化](CHANGELOG.md)
+[2.6.1 升级与检查](docs/guide.md#从早期版本升级) · [安装包内的使用说明](installer/使用说明.txt) · [版本变化](CHANGELOG.md)
 
 **[一键安装步骤](#电脑上开始使用)** · Mac 打开 Install-Mac.app，Windows 打开 Install-Windows.cmd。
 
@@ -189,7 +189,7 @@ macOS 或 Linux 用户如果希望尝试主动压缩，可以按[开关与验证
 ## 我已经装过了
 
 1. 将新版 ZIP 完整解压到新目录，双击对应系统的 Install 文件原地升级。无需卸载或清空记忆，程序会先备份要修改的配置。
-2. 若要手动检查，打开对应系统的 Start 文件选 **2**，核对版本 **2.6.0**。在 Codex 输入 `/hooks`，确认下方五项事件中本工具的命令都处于 Active 状态。
+2. 若要手动检查，打开对应系统的 Start 文件选 **2**，核对版本 **2.6.1**。在 Codex 输入 `/hooks`，确认下方五项事件中本工具的命令都处于 Active 状态。
 3. 回到原会话继续工作。旧的钩子反馈会保留在历史中。若之前的任务中途停止，先核实最后一步是否完成，避免重复导入或发送。
 
 ## 在本机管理项目记忆

@@ -278,6 +278,18 @@ class TurnTests(unittest.TestCase):
         self.assertEqual(set(conflict["候选目标，先确认"]),{"出货单核对","日结库存"})
         self.assertNotIn("相关记录",conflict)
 
+    def test_whole_alias_and_short_identifier_on_resume(self):
+        self.call("save",dict(目标="库房清点",决定="核对标签"))
+        self.call("rule",dict(self.sample_rule(),目标="货箱入库",别名=["入库流程"]))
+        self.call("rule",dict(self.sample_rule(),目标="货箱出库",别名=["出库流程"]))
+        self.call("rule",dict(self.sample_rule(),目标="货箱对照",别名=["入库流程和出库流程有什么区别","第7项","A列"]))
+        for sid in ("first-thread","new-thread"):
+            for q in ("入库流程和出库流程有什么区别？","第7项","A列"):
+                r=self.call("turn",q,sid)
+                self.assertEqual(r.get("匹配的项目主题") or r["本项目上次记录"]["目标"],"货箱对照")
+                self.assertNotIn("分项检索",r)
+            self.assertEqual(len(self.call("turn","入库流程、出库流程",sid)["分项检索"]),2)
+
     def test_progress_requires_progress_question(self):
         self.call("save",dict(目标="库存核实",下一步="核对数量"))
         self.assertIn("核对数量",str(self.call("turn","现在进度怎么样？","second-thread")))

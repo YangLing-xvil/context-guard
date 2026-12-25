@@ -25,7 +25,7 @@ if WINDOWS:
 else:
     import fcntl
 
-VERSION = "2.6.0"
+VERSION = "2.6.1"
 TRANSFER = "context-guard/1"
 HOME = Path(os.environ.get("CODEX_HOME") or Path.home() / ".codex").absolute()
 HERE = Path(__file__).resolve()
@@ -857,7 +857,7 @@ def record_rule(db, obj):
 
 
 
-def rule_topics(db, text, direct):
+def rule_topics(db, text, direct, whole=False):
     """Use only curated aliases in this project. An alias cannot activate a retired card."""
     if not has_table(db,"rule_topics") or not has_table(db,"cards"):
         return []
@@ -872,6 +872,8 @@ def rule_topics(db, text, direct):
         if norm(goal)==text:
             return [goal]
         parts=tuple(norm(p) for p in pattern.split('+'))
+        if whole and "".join(parts)!=text.rstrip("。?！!"):
+            continue
         if any(len(p)>=2 for p in parts) and all(p and p in text for p in parts):
             matches.append((goal,parts))
     if not matches:
@@ -1526,6 +1528,12 @@ def for_question(folder, text, include_habits=True, state=None, scoped=True):
         cuts=[m for m in re.finditer(r"[,，、]|以及|还有|同时请|并且|和|与",row)]
         start=0
         if 0<len(cuts)<=5 and len(row)<=180:
+            # A complete, active alias can itself be a comparison or a list.
+            # Resolve it before interpreting internal punctuation as topics.
+            with library(folder,project_id()) as db:
+                if db and rule_topics(db,row,[],whole=True):
+                    parts.append(row)
+                    continue
             for cut in cuts:
                 if len(parts)>=4 or len(cache)>=10:
                     break
@@ -1608,7 +1616,7 @@ def single_question(folder, text, include_habits=True, state=None, scoped=True):
         # A saved thread still needs the matching project cards. Do not
         # import another conversation's action list or resolve "continue"
         # against other goals when this conversation has its own summary.
-        if keywords(text[:1000]) and not re.fullmatch(
+        if text.strip() and not re.fullmatch(
                 r"(?:请|帮我)?(?:继续|接着|恢复|接上)(?:上次|之前|刚才|这个)?(?:的)?(?:工作|任务|进度|项目|做|对话)?[！。! ]*",
                 normalize(text)):
             extra=brief(folder,text,False,history=history)

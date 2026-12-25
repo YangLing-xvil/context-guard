@@ -22,10 +22,18 @@ runtime="$prefix/python-3.13.18"
 launch() {
     if result=$("$1" -I -B "$base/support/launch.py" --install 2>&1); then
         printf '%s\n' "$result"
+        msg='安装完成。请在 Codex 对话框输入 /hooks，审阅 Context Guard 的 5 项命令。全部 Active 后，在原项目继续提问。'
         case "$result" in
-          *'5/5 项信任记录匹配'*) notify '安装完成，5 项事件已通过信任检查。重新打开原会话即可使用。';;
-          *) notify '安装完成。请在 Codex 对话框输入 /hooks，审阅 Context Guard 的 5 项命令。全部 Active 后，在原项目继续提问。';;
+          *'5/5 项信任记录匹配'*) msg='安装完成，5 项事件已通过信任检查。重新打开原会话即可使用。';;
         esac
+        case "$result" in
+          *'已核对全局 context-guard 技能'*) msg="$msg 全局技能已核对。";;
+          *'保留自定义'*) msg="$msg 已保留自定义技能。";;
+        esac
+        case "$result" in
+          *'包内 Memory-Center'*) msg="$msg 桌面入口未更改。可双击解压目录中的 Memory-Center.command。";;
+        esac
+        notify "$msg"
         exit 0
     else
         fail "$result"

@@ -6,8 +6,8 @@
     <key>CFBundleName</key><string>Context Guard 安装</string>
     <key>CFBundleExecutable</key><string>Install</string>
     <key>CFBundlePackageType</key><string>APPL</string>
-    <key>CFBundleShortVersionString</key><string>2.6.0</string>
-    <key>CFBundleVersion</key><string>260</string>
+    <key>CFBundleShortVersionString</key><string>2.6.1</string>
+    <key>CFBundleVersion</key><string>261</string>
     <key>LSUIElement</key><true/>
 </dict>
 </plist>
