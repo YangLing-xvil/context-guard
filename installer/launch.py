@@ -240,7 +240,7 @@ def library_install(g, desktop=None):
     if not content.startswith("---\nname: context-guard\n") or g.VERSION not in content:
         raise ValueError("技能版本与程序不一致。")
     previous=g.contents(filename)
-    known={"9464dbada3bccecab73a949d2dbe17ba8a10b337ad812230c44beed393e56134","042bd16fdbda514d976f5c8f745b545816c70be3f3234dfa991bfce59b0bd8ee","1fb83e08507ba6653423f703b2c5f4b7f775ed88251aac2d70d230e96e91abc8"}
+    known={"7a8d23b20f46c06529148329dd5f9e0576e668b735fcf5aad06be155b419af1b","9464dbada3bccecab73a949d2dbe17ba8a10b337ad812230c44beed393e56134","042bd16fdbda514d976f5c8f745b545816c70be3f3234dfa991bfce59b0bd8ee","1fb83e08507ba6653423f703b2c5f4b7f775ed88251aac2d70d230e96e91abc8"}
     if previous and previous!=content and hashlib.sha256(previous.encode()).hexdigest() not in known:
         print("保留自定义 context-guard 技能，未覆盖。")
     elif previous!=content:
@@ -362,6 +362,7 @@ def run(g, action=None):
             library_install(g)
         except (ValueError,OSError) as exc:
             print("请核对全局技能或桌面写入权限，仍可用包内 Memory-Center。",type(exc).__name__)
+            return 2
     review(g, find_cli(), interactive)
     return 0
 
@@ -373,7 +374,7 @@ if __name__ == "__main__":
         if not stream.isatty():
             stream.reconfigure(encoding="utf-8")
     try:
-        action = None if len(sys.argv) == 1 else {"--check": "check"}[sys.argv[1]]
+        action = None if len(sys.argv) == 1 else {"--check":"check","--install":"install"}[sys.argv[1]]
         code = run(load_engine(), action)
     except (KeyboardInterrupt, EOFError):
         print("\n已取消。")
@@ -385,4 +386,9 @@ if __name__ == "__main__":
         print("操作未完成。", str(error) if type(error) is ValueError else type(error).__name__)
         print("请检查是否已解压全部文件、配置格式是否正确。无需删除原配置。")
         code = 1
+    if not code and action=="install" and os.name=="nt" and not os.getenv("CONTEXT_GUARD_NO_UI"):
+        import ctypes
+        ctypes.windll.user32.MessageBoxW(None,
+            "安装完成。请在 Codex 输入 /hooks，审阅 Context Guard 的五个事件。全部 Active 后即可继续原会话。",
+            "Context Guard", 64)
     sys.exit(code)

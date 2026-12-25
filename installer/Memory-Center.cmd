@@ -8,6 +8,10 @@ set "launcher=%CODEX_HOME%\context-guard\guard.py"
 set "check=center"
 if not exist "%CODEX_HOME%\context-guard\hub.py" goto incomplete
 if not exist "%launcher%" goto incomplete
+if exist "%LOCALAPPDATA%\ContextGuard\python-3.13.18\python.exe" (
+    "%LOCALAPPDATA%\ContextGuard\python-3.13.18\python.exe" -I -B "%launcher%" %check%
+    goto done
+)
 set "test=import sys,sqlite3;sys.exit(sys.version_info < (3,13))"
 py.exe -3 -I -c "%test%" >nul 2>&1
 if not errorlevel 1 goto pylauncher

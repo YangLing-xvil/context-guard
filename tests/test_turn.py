@@ -81,7 +81,9 @@ class TurnTests(unittest.TestCase):
         self.call("card",dict(目标="旧版计划",包="数据",状态="待核实",内容="等待复核"))
         self.call("save",dict(目标="当前计划",下一步="清点"))
         self.assertNotIn("相关记录",self.call("turn","旧版计划"))
-        self.assertIn("候选目标，先确认",self.call("turn","仓储与费用和日常与复核"))
+        parts=self.call("turn","仓储与费用和日常与复核")["分项检索"]
+        self.assertEqual([r["本项目上次记录"]["目标"] for r in parts],['仓储与费用', '日常与复核'])
+        self.assertTrue(all(r.get("相关记录") and "候选目标，先确认" not in r for r in parts))
 
     def sample_rule(self):
         return dict(目标="日结库存", 包="后端", 规则="按入库日扣除退货，缺数量时保留空值",
@@ -128,7 +130,9 @@ class TurnTests(unittest.TestCase):
         self.assertEqual(self.call("turn","日期如何盘点")["本项目上次记录"]["目标"],"退货日期")
         self.call("card",dict(目标="汇总表",包="数据",状态="已确认",内容="合计"))
         self.assertEqual(self.call("turn","汇总表的日期")["本项目上次记录"]["目标"],"退货日期")
-        self.assertIn("候选目标，先确认",self.call("turn","日结库存和退货日期"))
+        parts=self.call("turn","日结库存和退货日期")["分项检索"]
+        self.assertEqual([r["本项目上次记录"]["目标"] for r in parts],['日结库存', '退货日期'])
+        self.assertTrue(all(r.get("相关记录") and "候选目标，先确认" not in r for r in parts))
 
     def test_precision_invalid(self):
         for patch in [dict(别名=["验证码"]),dict(依据=""),dict(入口="甲"*100),
@@ -231,6 +235,48 @@ class TurnTests(unittest.TestCase):
         self.assertIn("相关记录",self.call("turn","出库表重置"))
         self.assertNotIn("检索依据",self.call("turn","无痕 货架图例.svg"))
         self.assertNotIn("检索依据",self.call("turn","查一下货架图例.svg",project="B"))
+
+    def test_independent_questions_and_missing_measure(self):
+        import hashlib
+        def key(s):
+            return hashlib.sha256(s.encode()).hexdigest()[:24]
+        scope=key(os.path.normcase(str((self.base/"A").resolve())))
+        owner=key("first-thread")
+        self.call("save",dict(目标="整理清单",决定="先看库存"))
+        self.call("learn",dict(主题="习惯·格式",经验="先列结论"))
+        self.call("rule",self.sample_rule())
+        self.call("rule",dict(self.sample_rule(),目标="仓库报告",规则="每周核对库存",别名=["清点汇总"]))
+        folder=self.home/"context-guard/session-books"/scope
+        folder.mkdir(mode=0o700,parents=True)
+        folder.parent.chmod(0o700)
+        path=folder/(owner+".json")
+        path.write_text(json.dumps(dict(scope=scope,session=owner,label="库房",chapters=[
+            dict(fields=dict(目标="首次校正标签",当前做法="统一纸张尺寸"),dates=["2026-02-01"],refs=[2]),
+            dict(fields=dict(目标="整套系统的仓库报告",当前做法="按货架统计数量"),dates=["2026-03-01"],refs=[4])])))
+        path.chmod(0o600)
+        history="同项目会话历史，仅供核对，以现行规则为准"
+        q="整套系统最开始修复的文件是什么？仓库报告的平均装卸时长怎么算？日结库存、仓库报告"
+        for sid in ("first-thread","other-thread"):
+            result=self.call("turn",q,sid)
+            self.assertEqual("本会话记忆" in result,sid=="first-thread")
+            self.assertEqual(result["通用习惯"],["先列结论"])
+            rows=result["分项检索"]
+            self.assertEqual([x["序号"] for x in rows],[1,2,3,4])
+            self.assertEqual(rows[0][history][0]["要点"]["目标"],"首次校正标签")
+            self.assertIn("未找到",rows[1]["检索状态"])
+            self.assertNotIn(history,rows[1])
+            self.assertNotIn("相关记录",rows[1])
+            self.assertEqual([x["本项目上次记录"]["目标"] for x in rows[2:]],["日结库存","仓库报告"])
+            self.assertNotIn("候选目标，先确认",result)
+            self.assertEqual(self.call("turn","无痕 "+q,sid),{})
+        result=self.call("turn","日结库存；仓库报告；日结库存；仓库报告；日结库存；仓库报告")
+        self.assertEqual(len(result["分项检索"]),5)
+        self.assertIn("提示",result)
+        # One ambiguous alias is still one unresolved question.
+        self.call("rule",dict(self.sample_rule(),目标="出货单核对",别名=["盘点"]))
+        conflict=self.call("turn","盘点")
+        self.assertEqual(set(conflict["候选目标，先确认"]),{"出货单核对","日结库存"})
+        self.assertNotIn("相关记录",conflict)
 
     def test_progress_requires_progress_question(self):
         self.call("save",dict(目标="库存核实",下一步="核对数量"))

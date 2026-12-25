@@ -1,12 +1,18 @@
-# Context Guard 2.5.2
-
-新会话和恢复的会话都会核对具体对象、字段和操作。文件可用完整文件名或不带扩展名的名称查询。只查到历史时，会标出来源和资料日期，历史做法不自动变成现行规则。多个明确规则冲突时仍需核对。
+# Context Guard 2.6.0
 
 让 Codex 在长任务里记住关键决定、验证结果和下一步。换设备时可以只带走一份精简摘要。
 
 **[下载安装包 · Windows / Mac / Linux](https://github.com/YangLing-xvil/context-guard/raw/main/downloads/Context-Guard.zip)**　 ·　[网页和手机直接使用](#网页和手机直接使用)　 ·　[我已经装过了](#我已经装过了)
 
-[2.5.2 升级与检查](docs/guide.md#从早期版本升级) · [安装包内的使用说明](installer/使用说明.txt) · [版本变化](CHANGELOG.md)
+[2.6.0 升级与检查](docs/guide.md#从早期版本升级) · [安装包内的使用说明](installer/使用说明.txt) · [版本变化](CHANGELOG.md)
+
+**[一键安装步骤](#电脑上开始使用)** · Mac 打开 Install-Mac.app，Windows 打开 Install-Windows.cmd。
+
+## 2.6 多问题检索
+
+同一条消息可查多个问题。用问号、分号或分行区分，每次最多五项。对于“和”“、”等连接的内容，程序会判断两边能否各自定位。每项单独核对来源、版本与日期。只命中历史时保留历史标记，同一个问题仍有冲突时保留候选。
+
+例如，问“项目最开始修复了什么？库存怎么核算？平均装卸时长是多少？”时，三项分别查找。若档案只有库存数量，最后一项会提示未找到，不会拿数量代替时长。检索依赖已整理资料和关键词，无法恢复从未保存的原文。
 
 ## 打开新版项目手册
 
@@ -118,15 +124,17 @@ macOS 或 Linux 用户如果希望尝试主动压缩，可以按[开关与验证
 
 ## 电脑上开始使用
 
-1. 先打开一次本机 Codex。下载上面的 ZIP，**全部解压**。
-2. 按下表启动，确认目录后按回车。程序先自测，再备份有变化的配置并安装。
-3. 在 Codex 中选 **Review hooks**，或在它的输入框输入 `/hooks`。只确认指向自己目录下 `context-guard/guard.py hook` 的五项。看到五个 **Active = 1** 就完成了。
+先在电脑上打开并初始化一次 Codex。完整解压 ZIP，保留 support 文件夹。首次安装与升级使用同一个入口。
 
-| 设备 | 解压后怎么打开 |
+| 系统 | 一键安装或升级 |
 | --- | --- |
-| Windows | 双击 `Start-Windows.cmd` |
-| Mac | 双击 `Start-Mac.command` |
-| Linux / WSL | 在解压目录运行 `sh Start-Mac.command` |
+| macOS | 双击 Install-Mac.app，访达可能隐藏 .app 后缀 |
+| Windows 10/11 | 双击 Install-Windows.cmd，等待完成提示，无需输入命令 |
+| Linux / WSL | 打开 Install-Linux.sh，或运行 sh Install-Linux.sh |
+
+在 Codex 对话框输入 /hooks，审阅指向自己目录下 context-guard/guard.py 的五个事件。五项均为 Active 后即可使用。升级后若命令没有变，通常不用再次授权。原窗口没有刷新时，重新打开原会话。
+
+安装器优先复用已有环境。找不到合适版本时，从 GitHub 下载约 21–32 MB 的 Astral python-build-standalone 运行环境，按固定 SHA-256 校验后安装在当前用户目录，无需系统安装或改 PATH。支持 Mac 和 Windows 的 x64、ARM64 以及 Linux glibc 的 x64、ARM64。下载请求不包含聊天或知识库。安装器未签名，若系统拦截请保留安全保护，先核对来源。离线安装需已有可用 Python。
 
 正常使用无需记命令。打开一个新的 Codex 会话，直接发送下面这句话。
 
@@ -152,7 +160,7 @@ macOS 或 Linux 用户如果希望尝试主动压缩，可以按[开关与验证
 <details>
 <summary>双击打不开、找不到 Python 或没有安装权限？</summary>
 
-先确认完整解压，启动文件旁要有 `support` 文件夹。启动器会寻找可用的 Python。Windows 需要 3.13 或更新版，Mac 和 Linux 需要 3.9 或更新版。可从 [Python 官网](https://www.python.org/downloads/) 安装，不需要 pip 或其他 Python 包。
+若自动下载失败，可双击 Start-Mac.command 或 Start-Windows.cmd，选 1 手动安装。先确认完整解压，启动文件旁要有 `support` 文件夹。启动器会寻找可用的 Python。Windows 需要 3.13 或更新版，Mac 和 Linux 需要 3.9 或更新版。可从 [Python 官网](https://www.python.org/downloads/) 安装，不需要 pip 或其他 Python 包。
 
 如果系统阻止未签名的脚本，请先核对下载来源，保留系统保护。也可以在本机 Codex 中打开解压后的目录，复制下面这段话。若它无法写入用户级目录，可改用上方的启动文件。
 
@@ -180,8 +188,8 @@ macOS 或 Linux 用户如果希望尝试主动压缩，可以按[开关与验证
 
 ## 我已经装过了
 
-1. 将新版 ZIP 完整解压到新目录，打开启动文件，选 **1** 原地升级。无需卸载或清空记忆，程序会先备份要修改的配置。
-2. 再次启动选 **2**，核对版本 **2.5.2**。在 Codex 输入 `/hooks`，确认下方五项事件中本工具的命令都处于 Active 状态。
+1. 将新版 ZIP 完整解压到新目录，双击对应系统的 Install 文件原地升级。无需卸载或清空记忆，程序会先备份要修改的配置。
+2. 若要手动检查，打开对应系统的 Start 文件选 **2**，核对版本 **2.6.0**。在 Codex 输入 `/hooks`，确认下方五项事件中本工具的命令都处于 Active 状态。
 3. 回到原会话继续工作。旧的钩子反馈会保留在历史中。若之前的任务中途停止，先核实最后一步是否完成，避免重复导入或发送。
 
 ## 在本机管理项目记忆

@@ -76,9 +76,50 @@ class Installer(unittest.TestCase):
         runpy.run_path(str(ROOT / "installer/package.py"))["package"](regen)
         self.assertEqual(regen.read_bytes(), ZIP.read_bytes())
         with zipfile.ZipFile(ZIP) as zf:
-            self.assertEqual(len(zf.infolist()), 20)
+            self.assertEqual(len(zf.infolist()), 34)
+            app="Context-Guard/Install-Mac.app/Contents/"
+            self.assertTrue(zf.getinfo(app+"MacOS/Install").external_attr >> 16 & 0o100)
+            self.assertEqual(zf.read(app+"Resources/support/guard.py"),zf.read("Context-Guard/support/guard.py"))
             self.assertTrue(zf.getinfo("Context-Guard/Start-Mac.command").external_attr >> 16 & 0o100)
             self.assertIsNone(zf.testzip())
+
+    def quick(self, portable=False):
+        user=self.base/"New User"
+        home=user/".codex"
+        home.mkdir(parents=True,exist_ok=True)
+        (user/"Desktop").mkdir(exist_ok=True)
+        local=user/"local"
+        local.mkdir(exist_ok=True)
+        env=dict(os.environ,HOME=str(user),USERPROFILE=str(user),CODEX_HOME=str(home),
+                 CONTEXT_GUARD_NO_UI="1",LOCALAPPDATA=str(local))
+        if os.name=="nt":
+            cmd=[os.environ["COMSPEC"],"/d","/c","Install-Windows.cmd"]
+        elif sys.platform=="darwin":
+            cmd=["/bin/sh","Install-Mac.app/Contents/MacOS/Install"]
+        else:
+            cmd=["/bin/sh","Install-Linux.sh"]
+        if portable:
+            cmd.append("--portable")
+        proc=subprocess.run(cmd,cwd=self.unpack,env=env,capture_output=True,stdin=subprocess.DEVNULL,
+                            timeout=180,encoding="utf-8",errors="replace")
+        self.assertEqual(proc.returncode,0,proc.stdout+proc.stderr)
+        self.assertEqual((home/"context-guard/guard.py").read_bytes(),(ROOT/"guard.py").read_bytes())
+        self.assertTrue((home/"skills/context-guard/SKILL.md").is_file())
+        self.assertTrue((home/"skills/context-organize/SKILL.md").is_file())
+        self.assertFalse((home/"context-guard/records").exists())
+        self.assertFalse((home/"config.toml").exists())
+        hooks=json.loads((home/"hooks.json").read_bytes())["hooks"]
+        self.assertEqual(len(hooks),5)
+        if portable:
+            self.assertIn("python-3.13.18",str(hooks))
+        return hooks
+
+    def test_quick_is_noninteractive(self):
+        self.assertEqual(self.quick(),self.quick())
+
+    @unittest.skipUnless(os.getenv("GITHUB_ACTIONS")=="true","requires online release artifacts")
+    def test_runtime_bootstrap(self):
+        self.assertEqual(self.quick(portable=True),self.quick())
 
     def test_install_with_discarded_output(self):
         env = dict(os.environ, CODEX_HOME=str(self.home), CONTEXT_GUARD_NO_UI="1")

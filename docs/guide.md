@@ -1,8 +1,28 @@
-# Context Guard 2.5.2 使用手册
+# Context Guard 2.6.0 使用手册
 
-新会话和恢复的会话都会核对具体对象、字段和操作。文件可用完整文件名或不带扩展名的名称查询。只查到历史时，会标出来源和资料日期，历史做法不自动变成现行规则。多个明确规则冲突时仍需核对。
+同一条消息可查多个问题。用问号、分号或分行区分，每次最多五项。对于“和”“、”等连接的内容，程序会判断两边能否各自定位。每项单独核对来源、版本与日期。只命中历史时保留历史标记，同一个问题仍有冲突时保留候选。
 
-**初次使用可直接[下载安装包](https://github.com/YangLing-xvil/context-guard/raw/main/downloads/Context-Guard.zip)。** 解压后 Windows 双击 `Start-Windows.cmd`，Mac 双击 `Start-Mac.command`。Linux 在解压目录运行 `sh Start-Mac.command`。下文涉及 `guard.py` 的命令适用于源码目录，安装包内该文件位于 `support` 子目录。
+例如，问“项目最开始修复了什么？库存怎么核算？平均装卸时长是多少？”时，三项分别查找。若档案只有库存数量，最后一项会提示未找到，不会拿数量代替时长。检索依赖已整理资料和关键词，无法恢复从未保存的原文。
+
+**初次使用可直接[下载安装包](https://github.com/YangLing-xvil/context-guard/raw/main/downloads/Context-Guard.zip)。**
+
+先在电脑上打开并初始化一次 Codex。完整解压 ZIP，保留 support 文件夹。首次安装与升级使用同一个入口。
+
+| 系统 | 一键安装或升级 |
+| --- | --- |
+| macOS | 双击 Install-Mac.app，访达可能隐藏 .app 后缀 |
+| Windows 10/11 | 双击 Install-Windows.cmd，等待完成提示，无需输入命令 |
+| Linux / WSL | 打开 Install-Linux.sh，或运行 sh Install-Linux.sh |
+
+在 Codex 对话框输入 /hooks，审阅指向自己目录下 context-guard/guard.py 的五个事件。五项均为 Active 后即可使用。升级后若命令没有变，通常不用再次授权。原窗口没有刷新时，重新打开原会话。
+
+安装器优先复用已有环境。找不到合适版本时，从 GitHub 下载约 21–32 MB 的 Astral python-build-standalone 运行环境，按固定 SHA-256 校验后安装在当前用户目录，无需系统安装或改 PATH。支持 Mac 和 Windows 的 x64、ARM64 以及 Linux glibc 的 x64、ARM64。下载请求不包含聊天或知识库。安装器未签名，若系统拦截请保留安全保护，先核对来源。离线安装需已有可用 Python。
+
+专用运行环境位于 macOS 和 Linux 的 ~/.local/share/context-guard/python-3.13.18，Windows 的 %LOCALAPPDATA%\ContextGuard\python-3.13.18。使用期间请保留该目录。先从 Start 菜单停用本工具，再按需移除该专用目录。停用不会删除知识库。自动安装需要系统的解压工具、HTTPS 连接及写入当前用户目录的权限。
+
+若网络较慢，可从 [Astral 发布页](https://github.com/astral-sh/python-build-standalone/releases/tag/20261215) 预先下载与系统匹配的 cpython-3.13.18+20261215 版 install_only_stripped.tar.gz，原名放入当前用户的 Downloads 文件夹。安装器仍会核对摘要。若校验失败，移走损坏的下载再重试。不要将私人资料或用户目录打包分享。
+
+以下是手动安装和故障排查步骤。下文涉及 `guard.py` 的命令适用于源码目录，安装包内该文件位于 `support` 子目录。
 
 
 [返回首页](../README.md) · [多端安装与交接](devices.md) · [安装](#安装前准备) · [读数](#怎样读懂用量) · [备份与恢复](#备份与恢复) · [升级](#从早期版本升级) · [故障排查](#故障排查) · [卸载](#停用和卸载)
@@ -210,7 +230,7 @@ macOS / Linux 默认使用 `~/.codex`，Windows 使用 `%USERPROFILE%\.codex`。
 
 ## 从早期版本升级
 
-### 从 2.3.x 或 2.4.x 升级到 2.5.2
+### 从 2.3.x 至 2.5.x 升级到 2.6.0
 
 1. 下载[完整 ZIP](https://github.com/YangLing-xvil/context-guard/raw/main/downloads/Context-Guard.zip)，解压到新目录。使用原来的 Codex 用户目录，保留已有记忆和知识库。无需先卸载。
 2. 按本页开头的系统说明启动，选 **1**。安装器会更新程序和默认规则，并安装 `$context-organize`。只运行源码中的 `guard.py install` 不会安装这个手动入口。
@@ -232,7 +252,7 @@ $cgHome = if ($env:CODEX_HOME) { $env:CODEX_HOME } else { Join-Path $HOME '.code
 py -3.13 -I (Join-Path $cgHome 'context-guard/guard.py') doctor
 ```
 
-核对 `version` 为 `2.5.2`，`program_matches`、`instructions_match`、`project_hub`、`nonblocking_hooks` 均为 `true`，`registered` 下五项均为 `1`。登记数量只能说明配置已写入，实际启用情况还要看客户端的 Active 列。`compact_first` 和 `auto_rollover` 是独立开关，关闭也能在原会话整理。详见[上限保护与交接验证](memory.md#自动交接的开关与验证)。
+核对 `version` 为 `2.6.0`，`program_matches`、`instructions_match`、`project_hub`、`nonblocking_hooks` 均为 `true`，`registered` 下五项均为 `1`。登记数量只能说明配置已写入，实际启用情况还要看客户端的 Active 列。`compact_first` 和 `auto_rollover` 是独立开关，关闭也能在原会话整理。详见[上限保护与交接验证](memory.md#自动交接的开关与验证)。
 
 ### 迁移更早的 1.x 摘要
 

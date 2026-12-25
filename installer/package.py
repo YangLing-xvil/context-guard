@@ -24,12 +24,21 @@ def package(dest=OUTPUT):
         files["support/reader/" + name] = "reader/" + name
     for name in ("SKILL.md", "agents/openai.yaml", "scripts/organize.py", "scripts/sessions.py"):
         files["support/context-organize/" + name] = "skills/context-organize/" + name
+    # A self-contained Finder bundle also works after the user moves it.
+    app="Install-Mac.app/Contents/"
+    for name,source in list(files.items()):
+        if (name.startswith("support/") and not name.startswith("support/reader/")) or name=="Memory-Center.command":
+            files[app+"Resources/"+name]=source
+    files[app+"MacOS/Install"]="installer/Quick.sh"
+    files[app+"Info.plist"]="installer/Info.plist"
+    files["Install-Windows.cmd"]="installer/Install-Windows.cmd"
+    files["Install-Linux.sh"]="installer/Quick.sh"
     dest.parent.mkdir(exist_ok=True)
     with ZipFile(dest, "w") as archive:
         for name, source in files.items():
             member = ZipInfo("Context-Guard/" + name, (2026, 1, 1, 0, 0, 0))
             member.create_system = 3
-            mode = 0o755 if name.endswith(".command") else 0o644
+            mode = 0o755 if name.endswith((".command",".sh","/MacOS/Install")) else 0o644
             member.external_attr = (stat.S_IFREG | mode) << 16
             raw = (ROOT / source).read_bytes().replace(b"\r\n", b"\n")
             if name.endswith((".cmd", ".txt")):

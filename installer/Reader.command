@@ -16,7 +16,7 @@ if [ ! -f "$base/support/reader/space.py" ]; then
     finish 1
 fi
 system=$(uname -s)
-for exe in /usr/bin/python3 /opt/homebrew/bin/python3 /usr/local/bin/python3 \
+for exe in "$HOME/.local/share/context-guard/python-3.13.18/bin/python3" /usr/bin/python3 /opt/homebrew/bin/python3 /usr/local/bin/python3 \
     "$HOME/.cache/codex-runtimes/codex-primary-runtime/dependencies/python/bin/python3" \
     "$(command -v python3 || :)"; do
     case "$exe" in /*) ;; *) continue ;; esac
