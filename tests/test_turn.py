@@ -136,6 +136,32 @@ class TurnTests(unittest.TestCase):
             self.call("rule",dict(self.sample_rule(),**patch),fail=True)
         self.assertEqual(self.call("turn","日结库存"),{})
 
+    def test_first_prompt_after_private_turn_uses_current_state(self):
+        import hashlib
+        def key(s):
+            return hashlib.sha256(s.encode()).hexdigest()[:24]
+        scope=key(os.path.normcase(str((self.base/"A").resolve())))
+        sid="first-thread"
+        owner=key(sid)
+        self.call("save",dict(目标="版本核对",决定="先验收"))
+        root=self.home/"context-guard/session-books"/scope
+        root.mkdir(mode=0o700,parents=True)
+        root.parent.chmod(0o700)
+        doc=dict(scope=scope,session=owner,label="示例",chapters=[
+            dict(fields={"目标":"查验安装文件","已有结果":"核对过来源"},refs=[2,3],dates=["2025-02-04"])])
+        path=root/(owner+".json")
+        path.write_text(json.dumps(doc))
+        path.chmod(0o600)
+        def submit(prompt,turn):
+            return self.call("hook",dict(session_id=sid,hook_event_name="UserPromptSubmit",
+                 prompt=prompt,cwd=str(self.base/"A"),turn_id=turn),sid)
+        topic="查验安装文件"
+        self.assertEqual(submit("无痕 "+topic,"private"),{})
+        self.assertEqual(self.call("pulse",{"主题":topic},sid),{"skipped":"privacy"})
+        self.assertNotIn("核对过来源",str(self.call("turn",topic,"second-thread")))
+        self.assertIn("核对过来源",str(submit(topic,"resume")))
+        self.assertEqual(submit("暂停记忆 "+topic,"pause-again"),{})
+
     def test_project_history_is_scoped_and_separate_from_rules(self):
         import hashlib
         def key(s):

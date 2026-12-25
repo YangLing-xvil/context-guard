@@ -1223,7 +1223,14 @@ def search_terms(text):
             "还有","之前","原来","查询","记得","一下","展示","这个","那个","还是","通过","核对"}
 
 
-def project_evidence(folder,goal):
+def private_source(record,folder,state):
+    # UserPromptSubmit reads before it commits the new state. Only the current
+    # thread may see that in-flight decision, never a different source thread.
+    current=state if state is not None and record==folder else load(record/"state.json")
+    return bool(current.get("privacy"))
+
+
+def project_evidence(folder,goal,state=None):
     """Return only the active progress fields connected to a matching rule."""
     words=search_terms(goal)
     if not words:
@@ -1254,7 +1261,7 @@ def project_evidence(folder,goal):
                 continue
             try:
                 record=private(private(APP/"records",False)/owner.split(":")[0],False)
-                if load(record/"state.json").get("privacy"):
+                if private_source(record,folder,state):
                     continue
                 verified={k:checked(v) for k,v in fields.items()}
                 matches.append((title==goal,len(common),dates[0],
@@ -1297,9 +1304,9 @@ def update_pointer(state,result):
 
 
 
-def project_history(folder, text):
+def project_history(folder, text, state=None):
     """Select a small, relevant excerpt of curated notes, never the raw transcript."""
-    if no_memory(text) or load(folder/"state.json").get("privacy"):
+    if no_memory(text) or private_source(folder,folder,state):
         return []
     text=normalize(text[:1000]).casefold()
     date=re.search(r"(?:(\d{4})[年./-])?(\d{1,2})[月./-](\d{1,2})(?:日|号)?",text)
@@ -1349,7 +1356,7 @@ def project_history(folder, text):
             continue
         try:
             owner=private(private(APP/"records",False)/file.stem,False)
-            if load(owner/"state.json").get("privacy"):
+            if private_source(owner,folder,state):
                 continue
             if not WINDOWS and file.stat().st_mode & 0o077:
                 continue
@@ -1386,7 +1393,7 @@ def for_question(folder, text, include_habits=True, state=None):
     text=search_focus(text)
     follow=bool(re.search(r"刚才那|上面那|之前那|前面那|刚才的|之前的那|那个呢|这张表|这份表|这批呢|那一项",text))
     try:
-        history=project_history(folder,text)
+        history=project_history(folder,text,state)
     except (OSError,ValueError):
         history=[]
     linked={r["要点"].get("关联主题") for r in history}-{None,""}
@@ -1436,11 +1443,11 @@ def for_question(folder, text, include_habits=True, state=None):
                         result[k]=extra[k]
                 if carry:
                     result["指代依据"]="同一会话上一轮的已确认主题，若对象已变请重新核对"
-                    history=[r for r in project_history(folder,goal) if r["要点"].get("关联主题")==goal]
+                    history=[r for r in project_history(folder,goal,state) if r["要点"].get("关联主题")==goal]
     matched=result.get("匹配的项目主题") or result.get("本项目上次记录",{}).get("目标")
     if matched and result.get("规则版本"):
         try:
-            evidence=project_evidence(folder,matched)
+            evidence=project_evidence(folder,matched,state)
             if evidence:
                 result["项目进度，核对时间及适用范围后使用"]=evidence
         except (ValueError,OSError,sqlite3.Error):
