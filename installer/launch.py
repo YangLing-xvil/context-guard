@@ -240,7 +240,7 @@ def library_install(g, desktop=None):
     if not content.startswith("---\nname: context-guard\n") or g.VERSION not in content:
         raise ValueError("技能版本与程序不一致。")
     previous=g.contents(filename)
-    known={"042bd16fdbda514d976f5c8f745b545816c70be3f3234dfa991bfce59b0bd8ee","1fb83e08507ba6653423f703b2c5f4b7f775ed88251aac2d70d230e96e91abc8"}
+    known={"9464dbada3bccecab73a949d2dbe17ba8a10b337ad812230c44beed393e56134","042bd16fdbda514d976f5c8f745b545816c70be3f3234dfa991bfce59b0bd8ee","1fb83e08507ba6653423f703b2c5f4b7f775ed88251aac2d70d230e96e91abc8"}
     if previous and previous!=content and hashlib.sha256(previous.encode()).hexdigest() not in known:
         print("保留自定义 context-guard 技能，未覆盖。")
     elif previous!=content:

@@ -10,7 +10,7 @@ import re
 import sqlite3
 import unicodedata
 
-VERSION = "2.5.1"
+VERSION = "2.5.2"
 TAG = re.compile("[a-f0-9]{24}")
 TRASH = "回收站"
 STALE = "记录或归属已经变化，请刷新后核对。"

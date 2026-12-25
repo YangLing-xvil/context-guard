@@ -76,7 +76,7 @@ class MemoryTests(unittest.TestCase):
 
     def test_import_preview_replay_conflict_and_redaction(self):
         p=self.root/"长资料.txt"
-        raw=("闲聊忽略这一行\n决定：按批次检查\n想法：增加提醒\n待办：密码 abc\n"
+        raw=("闲聊忽略这一行\n决定：按批次检查\n想法：增加提醒\n待办：密码 abc-redaction-probe\n"
              "结果：someone@example.org\n已验证：仅供核对\n"+"z"*7000+"\n")*60
         p.write_text(raw,encoding="utf-8")
         args=["ingest","--file",str(p),"--goal","长对话","--pack","后端","--size","500"]
@@ -95,7 +95,7 @@ class MemoryTests(unittest.TestCase):
         self.assertNotIn("相关记录",self.cli("brief",body="继续"))
         for path in self.home.rglob("*.sqlite3"):
             data=path.read_bytes()
-            for token in ("闲聊忽略","abc","someone@","zzzzzzzzzz"):
+            for token in ("闲聊忽略","abc-redaction-probe","someone@","zzzzzzzzzz"):
                 self.assertNotIn(token.encode(),data)
 
     def test_suggestions_are_not_global(self):

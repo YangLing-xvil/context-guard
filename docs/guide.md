@@ -1,4 +1,6 @@
-# Context Guard 2.5.1 使用手册
+# Context Guard 2.5.2 使用手册
+
+新会话和恢复的会话都会核对具体对象、字段和操作。文件可用完整文件名或不带扩展名的名称查询。只查到历史时，会标出来源和资料日期，历史做法不自动变成现行规则。多个明确规则冲突时仍需核对。
 
 **初次使用可直接[下载安装包](https://github.com/YangLing-xvil/context-guard/raw/main/downloads/Context-Guard.zip)。** 解压后 Windows 双击 `Start-Windows.cmd`，Mac 双击 `Start-Mac.command`。Linux 在解压目录运行 `sh Start-Mac.command`。下文涉及 `guard.py` 的命令适用于源码目录，安装包内该文件位于 `support` 子目录。
 
@@ -208,7 +210,7 @@ macOS / Linux 默认使用 `~/.codex`，Windows 使用 `%USERPROFILE%\.codex`。
 
 ## 从早期版本升级
 
-### 从 2.3.x 或 2.4.x 升级到 2.5.1
+### 从 2.3.x 或 2.4.x 升级到 2.5.2
 
 1. 下载[完整 ZIP](https://github.com/YangLing-xvil/context-guard/raw/main/downloads/Context-Guard.zip)，解压到新目录。使用原来的 Codex 用户目录，保留已有记忆和知识库。无需先卸载。
 2. 按本页开头的系统说明启动，选 **1**。安装器会更新程序和默认规则，并安装 `$context-organize`。只运行源码中的 `guard.py install` 不会安装这个手动入口。
@@ -230,7 +232,7 @@ $cgHome = if ($env:CODEX_HOME) { $env:CODEX_HOME } else { Join-Path $HOME '.code
 py -3.13 -I (Join-Path $cgHome 'context-guard/guard.py') doctor
 ```
 
-核对 `version` 为 `2.5.1`，`program_matches`、`instructions_match`、`project_hub`、`nonblocking_hooks` 均为 `true`，`registered` 下五项均为 `1`。登记数量只能说明配置已写入，实际启用情况还要看客户端的 Active 列。`compact_first` 和 `auto_rollover` 是独立开关，关闭也能在原会话整理。详见[上限保护与交接验证](memory.md#自动交接的开关与验证)。
+核对 `version` 为 `2.5.2`，`program_matches`、`instructions_match`、`project_hub`、`nonblocking_hooks` 均为 `true`，`registered` 下五项均为 `1`。登记数量只能说明配置已写入，实际启用情况还要看客户端的 Active 列。`compact_first` 和 `auto_rollover` 是独立开关，关闭也能在原会话整理。详见[上限保护与交接验证](memory.md#自动交接的开关与验证)。
 
 ### 迁移更早的 1.x 摘要
 

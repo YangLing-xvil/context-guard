@@ -198,6 +198,40 @@ class TurnTests(unittest.TestCase):
         self.assertNotIn(name,result)
         self.assertEqual(result["相关记录"][0]["内容"],"以入库日为准")
 
+    def test_specific_history_beats_partial_titles(self):
+        import hashlib
+        def key(s):
+            return hashlib.sha256(s.encode()).hexdigest()[:24]
+        scope=key(os.path.normcase(str((self.base/"A").resolve())))
+        owner=key("first-thread")
+        self.call("save",dict(目标="库房盘点",决定="先核对标签"))
+        for title,body in (("库房统计的颜色","数量不足时标红"),("货架图例配色","字体用深色"),
+                           ("出库表重置","清空备注"),("入库表批号查找","使用条码")):
+            self.call("card",dict(目标=title,包="数据",状态="已确认",内容=body))
+        folder=self.home/"context-guard/session-books"/scope
+        folder.mkdir(mode=0o700,parents=True)
+        folder.parent.chmod(0o700)
+        path=folder/(owner+".json")
+        fields=[dict(目标="库房统计合格率",当前做法="合格件数除以抽查件数"),
+                dict(目标="设备布置",相关文件="货架图例.svg"),
+                dict(目标="出库表的批号查找",当前做法="扫描标签")]
+        path.write_text(json.dumps(dict(scope=scope,session=owner,label="仓库",chapters=[
+            dict(fields=f,refs=[i],dates=["2026-01-01"]) for i,f in enumerate(fields,1)])))
+        path.chmod(0o600)
+        for sid in ("first-thread","new-thread",""):
+            for i,q in enumerate(("库房统计合格率怎么算","查一下货架图例.svg","出库表批号怎么查找")):
+                r=self.call("turn",q,sid)
+                self.assertEqual(r["检索依据"]["主题"],fields[i]["目标"])
+                self.assertNotIn("相关记录",r)
+                self.assertNotIn("候选目标，先确认",r)
+                self.assertEqual("本会话记忆" in r,sid=="first-thread")
+        missing=self.call("turn","库房统计损耗率公式")
+        self.assertNotIn("相关记录",missing)
+        self.assertNotIn("检索依据",missing)
+        self.assertIn("相关记录",self.call("turn","出库表重置"))
+        self.assertNotIn("检索依据",self.call("turn","无痕 货架图例.svg"))
+        self.assertNotIn("检索依据",self.call("turn","查一下货架图例.svg",project="B"))
+
     def test_progress_requires_progress_question(self):
         self.call("save",dict(目标="库存核实",下一步="核对数量"))
         self.assertIn("核对数量",str(self.call("turn","现在进度怎么样？","second-thread")))
